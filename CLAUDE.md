@@ -1,5 +1,13 @@
 # Strictly Necessary Rules
 
+## Before Designing a Feature
+
+Before designing a user-facing feature, a seasonal event, or a campaign, follow this guideline:
+
+- [doc/requirement/feature-planning-guideline.md](/doc/requirement/feature-planning-guideline.md)
+
+It covers which subjects to avoid, how to guarantee consideration through the specification rather than wording alone, designing how users find out about the feature, and the form in which to submit copy and visuals for review. It ends with a checklist to run through before presenting a design.
+
 ## Before Modifying Code
 
 Before modifying code, be sure to do the following:
