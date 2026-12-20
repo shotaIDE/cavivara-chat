@@ -44,6 +44,10 @@ GenerateContentResponse _functionCallChunk(
 );
 
 void main() {
+  setUpAll(() {
+    registerFallbackValue(StackTrace.empty);
+  });
+
   group('AiChatService', () {
     late AiChatService service;
     late MockErrorReportService mockErrorReportService;
@@ -55,6 +59,13 @@ void main() {
 
       // ツールを空のリストとして設定
       when(() => mockKnowledgeBase.tools).thenReturn([]);
+
+      // 応答の処理はパース失敗時などにエラー報告を行う。戻り値が非nullableの
+      // Future であり、スタブがないと null が返って TypeError になるため、
+      // ここで完了する Future を返すようにしておく。
+      when(
+        () => mockErrorReportService.recordError(any<dynamic>(), any()),
+      ).thenAnswer((_) async {});
 
       service = AiChatService(
         errorReportService: mockErrorReportService,
