@@ -15,10 +15,10 @@ part 'year_end_event_presenter.g.dart';
 final _logger = Logger('YearEndEventPresenter');
 
 /// 各期間のバッジ獲得時に付与するVP
-const yearEndEventPhaseBadgeVP = 5;
+const yearEndEventPhaseBadgeVP = 3;
 
 /// 年をまたいで両方の期間に参加した場合に付与するVP
-const yearCrossingBadgeVP = 15;
+const yearCrossingBadgeVP = 9;
 
 /// 年をまたいで両方の期間に参加した場合に獲得できるバッジ
 const AppBadge yearCrossingBadge = AppBadge.yearCrossing2026To2027;
