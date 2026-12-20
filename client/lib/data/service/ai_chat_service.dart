@@ -239,12 +239,21 @@ class AiChatService {
     unawaited(() async {
       final responseStream = sendContentToModel(Content.text(message));
 
-      await _processResponseStream(
+      final hasEmittedResponse = await _processResponseStream(
         sendContentToModel: sendContentToModel,
         responseStream: responseStream,
         controller: controller,
         mode: mode,
       );
+
+      // 回答のテキストが1文字も返らないことがある。出力トークンの上限に達した
+      // 場合などに起こり、そのままでは空の吹き出しが表示されてしまうため、
+      // エラーとして扱ってアプリが用意した文言を表示させる。
+      if (!hasEmittedResponse) {
+        _logger.warning('AIからの応答に表示できる内容が含まれていません');
+
+        controller.addError(const SendMessageException.noAnswer());
+      }
 
       await controller.close();
     }());
@@ -252,7 +261,12 @@ class AiChatService {
     return controller.stream;
   }
 
-  Future<void> _processResponseStream({
+  /// 応答のストリームを処理し、返答テキストかエラーを送出する
+  ///
+  /// 送出した場合は `true` を返す。関数呼び出しを挟んだ場合は、前置きを破棄した
+  /// うえでその後の応答だけで判定する。呼び出し元が「表示できる内容が何も
+  /// 返らなかった」ことを検知できるようにするため、戻り値で伝える。
+  Future<bool> _processResponseStream({
     required SendContentToModel sendContentToModel,
     required Stream<GenerateContentResponse> responseStream,
     required StreamController<AiResponse> controller,
@@ -272,7 +286,7 @@ class AiChatService {
           message: '関数呼び出しの深度制限を超過しました。処理を停止します。',
         ),
       );
-      return;
+      return true;
     }
     try {
       // Response Schema使用時（雑談マスターモード）は、レスポンス全体がJSON形式で
@@ -285,9 +299,10 @@ class AiChatService {
       // まとめて実行する。
       final functionCalls = <FunctionCall>[];
 
-      // 前置きのテキストを送出済みかどうか。関数呼び出しを検出した時点で、
-      // 送出済みの前置きを破棄させるために使う。
-      var hasEmittedText = false;
+      // 送出済みのテキスト。空白だけの応答は表示しても空の吹き出しに見えるため、
+      // チャンクごとの有無ではなく、全体が空白のみかどうかで判定する。
+      // 関数呼び出しを検出した際に、送出済みの前置きを破棄させる判断にも使う。
+      final emittedText = StringBuffer();
 
       await for (final chunk in responseStream) {
         functionCalls.addAll(chunk.functionCalls);
@@ -317,11 +332,13 @@ class AiChatService {
             // Function Calling使用時はレスポンススキーマを使えないため、
             // プレーンテキストのままチャンクごとに送出する
             controller.add(AiResponse(content: text));
-            hasEmittedText = true;
+            emittedText.write(text);
           case ChatMode.chitChatMaster:
             jsonBuffer.write(text);
         }
       }
+
+      final hasEmittedText = emittedText.toString().trim().isNotEmpty;
 
       if (functionCalls.isNotEmpty) {
         // 関数呼び出しは、テキストとは別のチャンクで後から届くことがある。
@@ -334,64 +351,84 @@ class AiChatService {
           );
         }
 
-        await _handleFunctionCalls(
+        // 前置きは破棄済みで画面には残らないため、表示できる内容が返ったか
+        // どうかは、関数の実行後の応答だけで判定する。
+        return _handleFunctionCalls(
           sendContentToModel: sendContentToModel,
           functionCalls: functionCalls,
           controller: controller,
           mode: mode,
           functionCallDepth: functionCallDepth,
         );
-        return;
       }
 
       if (mode == ChatMode.plectrumSocietyMaster) {
-        return;
+        return hasEmittedText;
       }
 
       // ストリーミング完了後、JSONをパースしてAiResponseを送信
       final fullJsonText = jsonBuffer.toString();
-      if (fullJsonText.isNotEmpty) {
-        try {
-          // JSON文字列をMapとしてパース
-          final jsonMap = Map<String, dynamic>.from(
-            const JsonDecoder().convert(fullJsonText) as Map<dynamic, dynamic>,
-          );
-
-          final aiResponse = AiResponse.fromJson(jsonMap);
-          _logger.info(
-            '構造化レスポンスをパース: '
-            'content="${aiResponse.content}", '
-            'suggestedReplies=${aiResponse.suggestedReplies}',
-          );
-
-          // パースしたAiResponseを送信
-          controller.add(aiResponse);
-        } on Exception catch (e, stackTrace) {
-          _logger.warning('JSONパースに失敗、テキストから抽出を試みます: $e');
-          unawaited(errorReportService.recordError(e, stackTrace));
-
-          // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
-          final extractedContent = extractContentFromJson(fullJsonText);
-          if (extractedContent == null) {
-            // 素のJSONを表示してもユーザーには意味を成さないため、エラーとして
-            // 扱い、アプリが用意した文言を表示させる
-            controller.addError(
-              SendMessageException.uncategorized(
-                message: 'Failed to extract content from response: $e',
-              ),
-            );
-            return;
-          }
-
-          controller.add(
-            AiResponse(content: extractedContent),
-          );
-        }
+      // 空白のみの応答はJSONとして解釈できず、抽出もできないため、
+      // 「表示できる内容が返らなかった」として扱う
+      if (fullJsonText.trim().isEmpty) {
+        return false;
       }
+
+      try {
+        // JSON文字列をMapとしてパース
+        final jsonMap = Map<String, dynamic>.from(
+          const JsonDecoder().convert(fullJsonText) as Map<dynamic, dynamic>,
+        );
+
+        final aiResponse = AiResponse.fromJson(jsonMap);
+        _logger.info(
+          '構造化レスポンスをパース: '
+          'content="${aiResponse.content}", '
+          'suggestedReplies=${aiResponse.suggestedReplies}',
+        );
+
+        // 返答テキストが空、または空白のみの場合、送出しても空の吹き出しが
+        // 残るだけのため、何も送出していないものとして扱う
+        if (aiResponse.content.trim().isEmpty) {
+          return false;
+        }
+
+        // パースしたAiResponseを送信
+        controller.add(aiResponse);
+      } on Exception catch (e, stackTrace) {
+        _logger.warning('JSONパースに失敗、テキストから抽出を試みます: $e');
+        unawaited(errorReportService.recordError(e, stackTrace));
+
+        // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
+        final extractedContent = extractContentFromJson(fullJsonText);
+        if (extractedContent == null) {
+          // 素のJSONを表示してもユーザーには意味を成さないため、エラーとして
+          // 扱い、アプリが用意した文言を表示させる
+          controller.addError(
+            SendMessageException.uncategorized(
+              message: 'Failed to extract content from response: $e',
+            ),
+          );
+
+          return true;
+        }
+
+        if (extractedContent.trim().isEmpty) {
+          return false;
+        }
+
+        controller.add(
+          AiResponse(content: extractedContent),
+        );
+      }
+
+      return true;
     } on SocketException catch (e) {
       _logger.severe('Network error occurred during response processing: $e');
 
       controller.addError(const SendMessageException.noNetwork());
+
+      return true;
     } on Exception catch (e, stackTrace) {
       _logger.severe('Failed to process response stream: $e');
 
@@ -402,6 +439,8 @@ class AiChatService {
           message: 'Failed to process response stream: $e',
         ),
       );
+
+      return true;
     }
   }
 
@@ -409,7 +448,9 @@ class AiChatService {
   ///
   /// 関数の結果は 1 通のメッセージにまとめて送信する。1 件ずつ送信すると、
   /// モデルが未回答の関数呼び出しに対する応答を待たずに回答を生成してしまう。
-  Future<void> _handleFunctionCalls({
+  ///
+  /// 戻り値の意味は [_processResponseStream] と同じ。
+  Future<bool> _handleFunctionCalls({
     required SendContentToModel sendContentToModel,
     required List<FunctionCall> functionCalls,
     required StreamController<AiResponse> controller,
@@ -431,7 +472,7 @@ class AiChatService {
       );
     }
 
-    await _processResponseStream(
+    return _processResponseStream(
       sendContentToModel: sendContentToModel,
       responseStream: sendContentToModel(
         Content.functionResponses(functionResponses),
@@ -473,7 +514,10 @@ class AiChatService {
   ///
   /// AIがResponse Schemaに従わない形式で返した場合や、
   /// JSONが途中で切れている場合のフォールバック処理。
-  /// 抽出できなかった場合は `null` を返す。
+  ///
+  /// contentフィールドが見つからなかった場合は `null` を返し、見つかったものの
+  /// 内容が空になる場合は空文字を返す。呼び出し元で「抽出できなかった」と
+  /// 「回答が空だった」を区別し、後者には専用の文言を表示するためである。
   @visibleForTesting
   String? extractContentFromJson(String jsonText) {
     // "content": "..." の形式でcontentフィールドを抽出する。
@@ -487,23 +531,17 @@ class AiChatService {
     ).firstMatch(jsonText);
 
     final extractedContent = contentMatch?.group(1);
-    if (extractedContent == null || extractedContent.isEmpty) {
+    if (extractedContent == null) {
       _logger.fine('contentフィールドの抽出に失敗しました');
       return null;
     }
 
     // 不完全なエスケープだけが残っていた場合（例: `\u304` で途切れた場合）、
-    // 読み飛ばした結果が空文字になる。空文字を返すと呼び出し元のエラー処理を
-    // 通らず、空の吹き出しが残るため、抽出できなかったものとして扱う。
-    final decodedContent = _removeTrailingLoneSurrogate(
+    // 読み飛ばした結果は空文字になる。これは「抽出できなかった」のではなく
+    // 「回答が空だった」であるため、空文字のまま返す。
+    return _removeTrailingLoneSurrogate(
       _decodeJsonStringEscapes(extractedContent),
     );
-    if (decodedContent.isEmpty) {
-      _logger.fine('contentフィールドのデコード結果が空になりました');
-      return null;
-    }
-
-    return decodedContent;
   }
 
   /// 末尾に残った対のないサロゲートを取り除く

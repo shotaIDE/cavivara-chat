@@ -1,6 +1,8 @@
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:house_worker/data/model/ai_response.dart';
 import 'package:house_worker/data/model/chat_mode.dart';
+import 'package:house_worker/data/model/send_message_exception.dart';
 import 'package:house_worker/data/service/ai_chat_service.dart';
 import 'package:house_worker/data/service/cavivara_knowledge_service.dart';
 import 'package:house_worker/data/service/error_report_service.dart';
@@ -42,6 +44,10 @@ GenerateContentResponse _functionCallChunk(
 );
 
 void main() {
+  setUpAll(() {
+    registerFallbackValue(StackTrace.empty);
+  });
+
   group('AiChatService', () {
     late AiChatService service;
     late MockErrorReportService mockErrorReportService;
@@ -53,6 +59,13 @@ void main() {
 
       // ツールを空のリストとして設定
       when(() => mockKnowledgeBase.tools).thenReturn([]);
+
+      // 応答の処理はパース失敗時などにエラー報告を行う。戻り値が非nullableの
+      // Future であり、スタブがないと null が返って TypeError になるため、
+      // ここで完了する Future を返すようにしておく。
+      when(
+        () => mockErrorReportService.recordError(any<dynamic>(), any()),
+      ).thenAnswer((_) async {});
 
       service = AiChatService(
         errorReportService: mockErrorReportService,
@@ -160,9 +173,9 @@ void main() {
         expect(service.extractContentFromJson(json), equals('回答'));
       });
 
-      test('不完全なユニコードエスケープのみの場合はnullを返すこと', () {
+      test('不完全なユニコードエスケープのみの場合は空文字を返すこと', () {
         const json = r'{"content": "\u304';
-        expect(service.extractContentFromJson(json), isNull);
+        expect(service.extractContentFromJson(json), isEmpty);
       });
 
       test('サロゲートペアをデコードできること', () {
@@ -175,9 +188,9 @@ void main() {
         expect(service.extractContentFromJson(json), equals('やったー'));
       });
 
-      test('対のないサロゲートのみの場合はnullを返すこと', () {
+      test('対のないサロゲートのみの場合は空文字を返すこと', () {
         const json = r'{"content": "\ud83d';
-        expect(service.extractContentFromJson(json), isNull);
+        expect(service.extractContentFromJson(json), isEmpty);
       });
 
       test('ユニコードエスケープが16進数の手前で途切れていても抽出できること', () {
@@ -190,9 +203,216 @@ void main() {
         expect(service.extractContentFromJson(json), isNull);
       });
 
-      test('contentが空文字の場合はnullを返すこと', () {
+      test('contentが空文字の場合は空文字を返すこと', () {
         const json = '{"content": ""}';
-        expect(service.extractContentFromJson(json), isNull);
+        expect(service.extractContentFromJson(json), isEmpty);
+      });
+
+      test('contentの値の手前で途切れている場合は空文字を返すこと', () {
+        const json = '{"content": "';
+        expect(service.extractContentFromJson(json), isEmpty);
+      });
+    });
+
+    group('startMessageProcessing - 表示できる内容が返らない場合', () {
+      const message = 'こんにちは';
+      const functionName = 'getPlectrumSocietyKnowledge';
+
+      /// 送出された返答と、送出されたエラーを集めて返す。
+      ///
+      /// エラーが送出された後もストリームの最後まで受け取れるよう、エラーは
+      /// [Stream.handleError] で捕まえて記録する。
+      Future<(List<AiResponse>, List<Object>)> collect(
+        Stream<AiResponse> stream,
+      ) async {
+        final responses = <AiResponse>[];
+        final errors = <Object>[];
+
+        await stream.handleError(errors.add).forEach(responses.add);
+
+        return (responses, errors);
+      }
+
+      test('応答が1チャンクも返らない場合、エラーが1回だけ送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            const Stream.empty();
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('雑談マスターモードで返答テキストが空の場合、エラーが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('{"content": ""}')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('雑談マスターモードで返答テキストが空白のみの場合、エラーが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('{"content": "   "}')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('結社マスターモードで応答が空白のみの場合、エラーが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk(' '), _textChunk('\n')]);
+
+        final (_, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.plectrumSocietyMaster,
+          ),
+        );
+
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('雑談マスターモードで応答が空白のみのチャンクの場合、noAnswerが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('  '), _textChunk('\n')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('雑談マスターモードでJSONが本文の手前で途切れた場合、noAnswerが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('{"content": "')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test(
+        '関数呼び出しの前に送出した前置きは破棄されるため、その後の応答が空ならエラーになること',
+        () async {
+          when(
+            () => mockKnowledgeBase.execute(
+              functionName: any(named: 'functionName'),
+              arguments: any(named: 'arguments'),
+            ),
+          ).thenAnswer((_) async => {'found': true});
+
+          var sendCount = 0;
+          Stream<GenerateContentResponse> sendContentToModel(Content _) {
+            sendCount++;
+            if (sendCount == 1) {
+              return Stream.fromIterable([
+                _textChunk('調べますねヴィヴァ！'),
+                _functionCallChunk(functionName, {'topic': '演奏会'}),
+              ]);
+            }
+
+            // 関数の実行結果を返した後、モデルが何も返さない状況を再現する
+            return const Stream.empty();
+          }
+
+          final (responses, errors) = await collect(
+            service.startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            ),
+          );
+
+          // 前置きは破棄の指示によって画面から取り除かれるため、表示できる
+          // 内容が返らなかったものとして扱う
+          expect(
+            responses
+                .map((r) => (r.content, r.discardsPreviousContent))
+                .toList(),
+            equals([
+              ('調べますねヴィヴァ！', false),
+              ('', true),
+            ]),
+          );
+          expect(errors, hasLength(1));
+          expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+        },
+      );
+
+      test('関数呼び出しの前にテキストがなく、その後の応答も空の場合はエラーが送出されること', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content _) {
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return const Stream.empty();
+        }
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.plectrumSocietyMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
     });
 
