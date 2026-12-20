@@ -162,9 +162,9 @@ void main() {
         expect(service.extractContentFromJson(json), equals('回答'));
       });
 
-      test('不完全なユニコードエスケープのみの場合はnullを返すこと', () {
+      test('不完全なユニコードエスケープのみの場合は空文字を返すこと', () {
         const json = r'{"content": "\u304';
-        expect(service.extractContentFromJson(json), isNull);
+        expect(service.extractContentFromJson(json), isEmpty);
       });
 
       test('サロゲートペアをデコードできること', () {
@@ -177,9 +177,9 @@ void main() {
         expect(service.extractContentFromJson(json), equals('やったー'));
       });
 
-      test('対のないサロゲートのみの場合はnullを返すこと', () {
+      test('対のないサロゲートのみの場合は空文字を返すこと', () {
         const json = r'{"content": "\ud83d';
-        expect(service.extractContentFromJson(json), isNull);
+        expect(service.extractContentFromJson(json), isEmpty);
       });
 
       test('ユニコードエスケープが16進数の手前で途切れていても抽出できること', () {
@@ -192,9 +192,14 @@ void main() {
         expect(service.extractContentFromJson(json), isNull);
       });
 
-      test('contentが空文字の場合はnullを返すこと', () {
+      test('contentが空文字の場合は空文字を返すこと', () {
         const json = '{"content": ""}';
-        expect(service.extractContentFromJson(json), isNull);
+        expect(service.extractContentFromJson(json), isEmpty);
+      });
+
+      test('contentの値の手前で途切れている場合は空文字を返すこと', () {
+        const json = '{"content": "';
+        expect(service.extractContentFromJson(json), isEmpty);
       });
     });
 
@@ -280,6 +285,40 @@ void main() {
           ),
         );
 
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('雑談マスターモードで応答が空白のみのチャンクの場合、noAnswerが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('  '), _textChunk('\n')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('雑談マスターモードでJSONが本文の手前で途切れた場合、noAnswerが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('{"content": "')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
         expect(errors, hasLength(1));
         expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });

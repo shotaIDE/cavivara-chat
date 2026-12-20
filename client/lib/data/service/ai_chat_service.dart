@@ -360,7 +360,9 @@ class AiChatService {
 
       // ストリーミング完了後、JSONをパースしてAiResponseを送信
       final fullJsonText = jsonBuffer.toString();
-      if (fullJsonText.isEmpty) {
+      // 空白のみの応答はJSONとして解釈できず、抽出もできないため、
+      // 「表示できる内容が返らなかった」として扱う
+      if (fullJsonText.trim().isEmpty) {
         return false;
       }
 
@@ -504,7 +506,10 @@ class AiChatService {
   ///
   /// AIがResponse Schemaに従わない形式で返した場合や、
   /// JSONが途中で切れている場合のフォールバック処理。
-  /// 抽出できなかった場合は `null` を返す。
+  ///
+  /// contentフィールドが見つからなかった場合は `null` を返し、見つかったものの
+  /// 内容が空になる場合は空文字を返す。呼び出し元で「抽出できなかった」と
+  /// 「回答が空だった」を区別し、後者には専用の文言を表示するためである。
   @visibleForTesting
   String? extractContentFromJson(String jsonText) {
     // "content": "..." の形式でcontentフィールドを抽出する。
@@ -518,23 +523,17 @@ class AiChatService {
     ).firstMatch(jsonText);
 
     final extractedContent = contentMatch?.group(1);
-    if (extractedContent == null || extractedContent.isEmpty) {
+    if (extractedContent == null) {
       _logger.fine('contentフィールドの抽出に失敗しました');
       return null;
     }
 
     // 不完全なエスケープだけが残っていた場合（例: `\u304` で途切れた場合）、
-    // 読み飛ばした結果が空文字になる。空文字を返すと呼び出し元のエラー処理を
-    // 通らず、空の吹き出しが残るため、抽出できなかったものとして扱う。
-    final decodedContent = _removeTrailingLoneSurrogate(
+    // 読み飛ばした結果は空文字になる。これは「抽出できなかった」のではなく
+    // 「回答が空だった」であるため、空文字のまま返す。
+    return _removeTrailingLoneSurrogate(
       _decodeJsonStringEscapes(extractedContent),
     );
-    if (decodedContent.isEmpty) {
-      _logger.fine('contentフィールドのデコード結果が空になりました');
-      return null;
-    }
-
-    return decodedContent;
   }
 
   /// 末尾に残った対のないサロゲートを取り除く
