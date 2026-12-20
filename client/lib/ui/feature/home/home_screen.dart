@@ -12,6 +12,7 @@ import 'package:house_worker/data/service/cavivara_profile_service.dart';
 import 'package:house_worker/ui/component/ai_answer_caution_dialog.dart';
 import 'package:house_worker/ui/component/animated_cavivara.dart';
 import 'package:house_worker/ui/component/app_drawer.dart';
+import 'package:house_worker/ui/component/app_route_observer.dart';
 import 'package:house_worker/ui/component/cat_fur_bubble_painter.dart';
 import 'package:house_worker/ui/component/chat_bubble_design_extension.dart';
 import 'package:house_worker/ui/component/chat_mode_extension.dart';
@@ -22,6 +23,7 @@ import 'package:house_worker/ui/component/initial_chat_suggestion_icon_extension
 import 'package:house_worker/ui/component/suggested_reply_list.dart';
 import 'package:house_worker/ui/feature/code_scanner/code_scanner_screen.dart';
 import 'package:house_worker/ui/feature/home/home_presenter.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/settings_screen.dart';
 import 'package:house_worker/ui/feature/stats/badge_acquired_dialog.dart';
 import 'package:house_worker/ui/feature/stats/user_statistics_screen.dart';
@@ -49,7 +51,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, RouteAware {
   /// 画面表示時に内容が下からぬるっと浮き上がる入場アニメーションにかける時間。
   static const _entranceDuration = Duration(milliseconds: 700);
 
@@ -64,6 +66,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   ///
   /// バッジダイアログの表示後にログインボーナスを開始するため、重複起動を防ぐフラグ。
   bool _dailyBonusActivated = false;
+
+  /// 年末年始イベントのバッジの祝福を表示中かどうか。
+  ///
+  /// 1回の会話で2つのバッジを獲得することがあるため、重ねて表示しないよう制御する。
+  bool _isYearEndEventBadgeDialogShowing = false;
 
   late final AnimationController _entranceController;
   late final Animation<double> _entranceFade;
@@ -129,7 +136,101 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             _activateDailyBonusIfNeeded();
           },
         );
-      });
+      })
+      // 年末年始イベントのバッジを獲得したら、待ち行列から順に祝福を表示する。
+      //
+      // 付与の途中で業績画面へ移ると、この画面は破棄される一方で付与処理は続き、
+      // 待ち行列にバッジが残ったままになる。画面を作り直しても状態は変化せず、
+      // 獲得済みのため再送信でも付与されないため、変化の監視だけでは祝福が永久に
+      // 表示されない。`fireImmediately` で生成時にも残りを確認する。
+      ..listenManual(
+        yearEndEventBadgeQueueProvider,
+        (_, _) {
+          _showYearEndEventBadgesIfNeeded();
+        },
+        fireImmediately: true,
+      );
+  }
+
+  /// 年末年始イベントで獲得したバッジの祝福を、待ち行列の先頭から順に表示する。
+  ///
+  /// 1 枚目は、この画面が最前面のときにだけ表示する。別の画面が上にある間に
+  /// 割り込むと、その画面の遷移がダイアログを巻き込むためである。二次元コードの
+  /// 読み取り画面は `pushReplacement` で自身を祝福画面に置き換えるが、上に
+  /// ダイアログがあるとそちらが置き換わり、取り除くはずの読み取り画面が残る。
+  /// 最前面でないあいだは表示を見送り、[didPopNext] で戻ってきた時点で再開する。
+  ///
+  /// 2 枚目以降は最前面かどうかを問わない。1 枚目のダイアログから業績画面へ
+  /// 移ったユーザーの 2 枚目が、待ち行列に取り残されたまま二度と表示されない
+  /// ことを避けるためである。この遷移は祝福から続くものであり、無関係な画面に
+  /// 割り込む場合とは区別する。
+  void _showYearEndEventBadgesIfNeeded() {
+    if (_isYearEndEventBadgeDialogShowing) {
+      return;
+    }
+    if (ref.read(yearEndEventBadgeQueueProvider).isEmpty) {
+      return;
+    }
+
+    _isYearEndEventBadgeDialogShowing = true;
+
+    // 送信直後のフレームでダイアログを出すと、カヴィヴァラさんの返答の描画と
+    // 重なるため、フレームの完了を待ってから表示する。
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // ルートは画面の生存期間中は変わらないため、先に取得しておく。以降は
+      // `context` に触れずに最前面かどうかを判定できる。
+      final route = mounted ? ModalRoute.of(context) : null;
+      var isFirstBadge = true;
+
+      try {
+        while (true) {
+          if (!mounted) {
+            return;
+          }
+          if (isFirstBadge && !(route?.isCurrent ?? false)) {
+            return;
+          }
+
+          final queue = ref.read(yearEndEventBadgeQueueProvider);
+          if (queue.isEmpty) {
+            return;
+          }
+
+          final earnedBadge = queue.first;
+
+          // 表示の前に待ち行列から取り除く。表示中に画面を離れた場合に、同じ
+          // バッジがいつまでも残り続けることを避けるためである。
+          ref.read(yearEndEventBadgeQueueProvider.notifier).consumeFirst();
+          isFirstBadge = false;
+
+          await BadgeAcquiredDialog.show(context, earnedBadge: earnedBadge);
+        }
+      } finally {
+        _isYearEndEventBadgeDialogShowing = false;
+      }
+    });
+
+    // `addPostFrameCallback` はフレームを要求しない。バッジの保存が応答の描画より
+    // 後に終わった場合、再描画の予定がないままコールバックが待たされ、次に何か
+    // 操作するまで祝福が表示されないため、フレームを明示的に要求する。
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    // 上に重なっていた画面から戻ってきた。表示を見送った祝福が残っていれば、
+    // ここで表示を再開する。
+    _showYearEndEventBadgesIfNeeded();
   }
 
   /// ログインボーナスプロバイダーを有効化する（重複起動防止）
@@ -172,6 +273,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
     _entranceController.dispose();
     _suggestionTimer?.cancel();
     _messageController

@@ -13,6 +13,9 @@ enum RemoteConfigParameterKey {
   functionCallingConfig,
   initialChatSuggestionsConfig,
   enablePlectrumConcertVol11Badge,
+  enableYearEndEvent2026,
+  enableNewYearEvent2027,
+  enableYearEndEventGuide2026To2027,
 }
 
 /// Remote Config の現在の状態

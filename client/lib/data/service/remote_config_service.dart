@@ -112,6 +112,67 @@ bool enablePlectrumConcertVol11Badge(Ref ref) {
   }
 }
 
+/// 年末年始イベントの年の瀬の期間を開催中か否か
+///
+/// デフォルト値は false。`getBool` は未設定時に false を返すため、Remote Config に
+/// 値が設定されていない場合は期間外として扱う。このフラグが true である期間を
+/// 年の瀬の期間とみなし、アプリ側では日付を判定しない。端末の時刻を変えるだけで
+/// 期間外に獲得できてしまうことを避けるためである。
+///
+/// Firebase が初期化されていない場合（初期化に失敗した場合や、単体テストの実行時）は
+/// `FirebaseRemoteConfig.instance` が例外を投げる。この設定はチャットの送信経路から
+/// 参照されるため、例外を送出すると会話自体が失敗する。Firebase の初期化に失敗しても
+/// アプリを続行する方針に合わせ、期間外にフォールバックする。
+@riverpod
+bool enableYearEndEvent2026(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableYearEndEvent2026.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config から年末年始イベント（年の瀬）の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
+/// 年末年始イベントの年明けの期間を開催中か否か
+///
+/// 扱いは [enableYearEndEvent2026] と同じ。
+@riverpod
+bool enableNewYearEvent2027(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableNewYearEvent2027.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config から年末年始イベント（年明け）の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
+/// 年末年始イベントの案内をアプリ内に表示するか否か
+///
+/// デフォルト値は false。開催を制御するフラグとは独立させ、バッジの付与を
+/// 始めてから案内を出すまでの間を運用で調整できるようにする。案内の文言や
+/// 見た目を確かめてから公開したい場合にも、開催そのものを止めずに済む。
+///
+/// 扱いは [enableYearEndEvent2026] と同じく、取得できない場合は表示しない側に
+/// フォールバックする。
+@riverpod
+bool enableYearEndEventGuide2026To2027(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableYearEndEventGuide2026To2027.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config から年末年始イベントの案内の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
 /// Remote Config の現在の状態
 ///
 /// デバッグ画面で、アプリが実際に参照している値とその取得元を確認するために使う。

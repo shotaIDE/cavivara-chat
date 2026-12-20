@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
+import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/remote_config_snapshot.dart';
+import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/login_bonus_granted_dates_repository.dart';
 import 'package:house_worker/data/repository/skip_clear_chat_confirmation_repository.dart';
@@ -12,8 +14,10 @@ import 'package:house_worker/data/service/remote_config_service.dart';
 import 'package:house_worker/ui/feature/code_scanner/badge_acquired_screen.dart';
 import 'package:house_worker/ui/feature/code_scanner/badge_unavailable_dialog.dart';
 import 'package:house_worker/ui/feature/code_scanner/code_scanner_presenter.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/debug_presenter.dart';
 import 'package:house_worker/ui/feature/settings/section_header.dart';
+import 'package:house_worker/ui/feature/stats/badge_acquired_dialog.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class DebugScreen extends StatelessWidget {
@@ -44,6 +48,8 @@ class DebugScreen extends StatelessWidget {
           _ResetLoginBonusTile(),
           SectionHeader(title: 'バッジ設定'),
           _SimulatePlectrumConcertVol11Tile(),
+          _SimulateYearEndEventTile(phase: YearEndEventPhase.yearEnd),
+          _SimulateYearEndEventTile(phase: YearEndEventPhase.newYear),
           _ResetEarnedBadgesTile(),
           Divider(),
           SectionHeader(title: 'アカウント管理'),
@@ -315,6 +321,63 @@ class _SimulatePlectrumConcertVol11Tile extends ConsumerWidget {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('対象の二次元コードではありません')),
             );
+        }
+      },
+    );
+  }
+}
+
+class _SimulateYearEndEventTile extends ConsumerWidget {
+  const _SimulateYearEndEventTile({required this.phase});
+
+  final YearEndEventPhase phase;
+
+  String get _phaseLabel => switch (phase) {
+    YearEndEventPhase.yearEnd => '年の瀬',
+    YearEndEventPhase.newYear => '年明け',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListTile(
+      title: Text('年末年始イベント（$_phaseLabel）のバッジを付与'),
+      subtitle: const Text('開催状況によらず、期間中に会話した場合と同じ処理を実行する'),
+      onTap: () async {
+        // 付与したバッジを直接受け取って表示する。会話画面の待ち行列には積まれない
+        // ため、会話画面が生きていても祝福の表示を取り合うことはない。
+        final List<EarnedBadge> awardedBadges;
+        try {
+          awardedBadges = await ref
+              .read(yearEndEventPresenterProvider.notifier)
+              .awardForDebug(phase);
+        } on Exception catch (_) {
+          if (!context.mounted) {
+            return;
+          }
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('バッジの付与に失敗しました')),
+          );
+          return;
+        }
+
+        if (!context.mounted) {
+          return;
+        }
+
+        if (awardedBadges.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('このバッジはすでに獲得済みです')),
+          );
+          return;
+        }
+
+        for (final earnedBadge in awardedBadges) {
+          if (!context.mounted) {
+            return;
+          }
+
+          await BadgeAcquiredDialog.show(context, earnedBadge: earnedBadge);
         }
       },
     );

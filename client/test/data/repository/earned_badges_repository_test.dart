@@ -106,6 +106,41 @@ void main() {
       });
     });
 
+    group('バッジの同時追加', () {
+      test('同時に追加しても、いずれのバッジも失われないこと', () async {
+        final repository = container.read(
+          earnedBadgesRepositoryProvider.notifier,
+        );
+
+        // 読み出しと書き込みが直列化されていない場合、同じ一覧を読んだ追加同士で
+        // 片方のバッジが失われる。
+        await Future.wait<void>([
+          repository.add(
+            EarnedBadge(
+              badge: AppBadge.firstLaunch,
+              earnedAt: DateTime(2026, 12, 28, 21),
+            ),
+          ),
+          repository.add(
+            EarnedBadge(
+              badge: AppBadge.plectrumConcertVol11,
+              earnedAt: DateTime(2026, 12, 28, 22),
+            ),
+          ),
+        ]);
+
+        final badges = await container.read(
+          earnedBadgesRepositoryProvider.future,
+        );
+
+        expect(badges.length, 2);
+        expect(
+          badges.map((earnedBadge) => earnedBadge.badge).toSet(),
+          <AppBadge>{AppBadge.firstLaunch, AppBadge.plectrumConcertVol11},
+        );
+      });
+    });
+
     group('バッジのリセット', () {
       test('獲得済みバッジをリセットできること', () async {
         final notifier = container.read(
