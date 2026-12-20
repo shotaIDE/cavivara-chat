@@ -229,12 +229,25 @@ class AiChatService {
         Content.text(message),
       );
 
-      await _processResponseStream(
+      final hasEmittedResponse = await _processResponseStream(
         chatSession: chatSession,
         responseStream: responseStream,
         controller: controller,
         mode: mode,
       );
+
+      // 回答のテキストが1文字も返らないことがある。出力トークンの上限に達した
+      // 場合などに起こり、そのままでは空の吹き出しが表示されてしまうため、
+      // エラーとして扱ってアプリが用意した文言を表示させる。
+      if (!hasEmittedResponse) {
+        _logger.warning('AIからの応答に表示できる内容が含まれていません');
+
+        controller.addError(
+          const SendMessageException.uncategorized(
+            message: '回答に表示できる内容が含まれていませんでした。',
+          ),
+        );
+      }
 
       await controller.close();
     }());
@@ -242,7 +255,12 @@ class AiChatService {
     return controller.stream;
   }
 
-  Future<void> _processResponseStream({
+  /// 応答のストリームを処理し、返答テキストかエラーを送出する
+  ///
+  /// 送出した場合は `true` を返す。関数呼び出しを挟んだ場合は、その後の応答まで
+  /// 含めて判定する。呼び出し元が「表示できる内容が何も返らなかった」ことを
+  /// 検知できるようにするため、戻り値で伝える。
+  Future<bool> _processResponseStream({
     required ChatSession chatSession,
     required Stream<GenerateContentResponse> responseStream,
     required StreamController<AiResponse> controller,
@@ -262,7 +280,7 @@ class AiChatService {
           message: '関数呼び出しの深度制限を超過しました。処理を停止します。',
         ),
       );
-      return;
+      return true;
     }
     try {
       // Response Schema使用時（雑談マスターモード）は、レスポンス全体がJSON形式で
@@ -274,6 +292,8 @@ class AiChatService {
       // しまい、同じ問いへの回答が複数回送出されるため、応答をすべて受け取ってから
       // まとめて実行する。
       final functionCalls = <FunctionCall>[];
+
+      var hasEmittedText = false;
 
       await for (final chunk in responseStream) {
         functionCalls.addAll(chunk.functionCalls);
@@ -303,59 +323,65 @@ class AiChatService {
             // Function Calling使用時はレスポンススキーマを使えないため、
             // プレーンテキストのままチャンクごとに送出する
             controller.add(AiResponse(content: text));
+            hasEmittedText = true;
           case ChatMode.chitChatMaster:
             jsonBuffer.write(text);
         }
       }
 
       if (functionCalls.isNotEmpty) {
-        await _handleFunctionCalls(
+        return _handleFunctionCalls(
           chatSession: chatSession,
           functionCalls: functionCalls,
           controller: controller,
           mode: mode,
           functionCallDepth: functionCallDepth,
         );
-        return;
       }
 
       if (mode == ChatMode.plectrumSocietyMaster) {
-        return;
+        return hasEmittedText;
       }
 
       // ストリーミング完了後、JSONをパースしてAiResponseを送信
       final fullJsonText = jsonBuffer.toString();
-      if (fullJsonText.isNotEmpty) {
-        try {
-          // JSON文字列をMapとしてパース
-          final jsonMap = Map<String, dynamic>.from(
-            const JsonDecoder().convert(fullJsonText) as Map<dynamic, dynamic>,
-          );
-
-          final aiResponse = AiResponse.fromJson(jsonMap);
-          _logger.info(
-            '構造化レスポンスをパース: '
-            'content="${aiResponse.content}", '
-            'suggestedReplies=${aiResponse.suggestedReplies}',
-          );
-
-          // パースしたAiResponseを送信
-          controller.add(aiResponse);
-        } on Exception catch (e, stackTrace) {
-          _logger.warning('JSONパースに失敗、テキストから抽出を試みます: $e');
-          unawaited(errorReportService.recordError(e, stackTrace));
-
-          // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
-          final extractedContent = extractContentFromJson(fullJsonText);
-          controller.add(
-            AiResponse(content: extractedContent),
-          );
-        }
+      if (fullJsonText.isEmpty) {
+        return false;
       }
+
+      try {
+        // JSON文字列をMapとしてパース
+        final jsonMap = Map<String, dynamic>.from(
+          const JsonDecoder().convert(fullJsonText) as Map<dynamic, dynamic>,
+        );
+
+        final aiResponse = AiResponse.fromJson(jsonMap);
+        _logger.info(
+          '構造化レスポンスをパース: '
+          'content="${aiResponse.content}", '
+          'suggestedReplies=${aiResponse.suggestedReplies}',
+        );
+
+        // パースしたAiResponseを送信
+        controller.add(aiResponse);
+      } on Exception catch (e, stackTrace) {
+        _logger.warning('JSONパースに失敗、テキストから抽出を試みます: $e');
+        unawaited(errorReportService.recordError(e, stackTrace));
+
+        // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
+        final extractedContent = extractContentFromJson(fullJsonText);
+        controller.add(
+          AiResponse(content: extractedContent),
+        );
+      }
+
+      return true;
     } on SocketException catch (e) {
       _logger.severe('Network error occurred during response processing: $e');
 
       controller.addError(const SendMessageException.noNetwork());
+
+      return true;
     } on Exception catch (e, stackTrace) {
       _logger.severe('Failed to process response stream: $e');
 
@@ -366,6 +392,8 @@ class AiChatService {
           message: 'Failed to process response stream: $e',
         ),
       );
+
+      return true;
     }
   }
 
@@ -373,7 +401,9 @@ class AiChatService {
   ///
   /// 関数の結果は 1 通のメッセージにまとめて送信する。1 件ずつ送信すると、
   /// モデルが未回答の関数呼び出しに対する応答を待たずに回答を生成してしまう。
-  Future<void> _handleFunctionCalls({
+  ///
+  /// 戻り値の意味は [_processResponseStream] と同じ。
+  Future<bool> _handleFunctionCalls({
     required ChatSession chatSession,
     required List<FunctionCall> functionCalls,
     required StreamController<AiResponse> controller,
@@ -395,7 +425,7 @@ class AiChatService {
       );
     }
 
-    await _processResponseStream(
+    return _processResponseStream(
       chatSession: chatSession,
       responseStream: chatSession.sendMessageStream(
         Content.functionResponses(functionResponses),
