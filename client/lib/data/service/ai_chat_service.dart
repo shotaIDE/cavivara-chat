@@ -237,25 +237,41 @@ class AiChatService {
     final controller = StreamController<AiResponse>();
 
     unawaited(() async {
-      final responseStream = sendContentToModel(Content.text(message));
+      try {
+        final responseStream = sendContentToModel(Content.text(message));
 
-      final hasEmittedResponse = await _processResponseStream(
-        sendContentToModel: sendContentToModel,
-        responseStream: responseStream,
-        controller: controller,
-        mode: mode,
-      );
+        final hasEmittedResponse = await _processResponseStream(
+          sendContentToModel: sendContentToModel,
+          responseStream: responseStream,
+          controller: controller,
+          mode: mode,
+        );
 
-      // 回答のテキストが1文字も返らないことがある。出力トークンの上限に達した
-      // 場合などに起こり、そのままでは空の吹き出しが表示されてしまうため、
-      // エラーとして扱ってアプリが用意した文言を表示させる。
-      if (!hasEmittedResponse) {
-        _logger.warning('AIからの応答に表示できる内容が含まれていません');
+        // 回答のテキストが1文字も返らないことがある。出力トークンの上限に達した
+        // 場合などに起こり、そのままでは空の吹き出しが表示されてしまうため、
+        // エラーとして扱ってアプリが用意した文言を表示させる。
+        if (!hasEmittedResponse) {
+          _logger.warning('AIからの応答に表示できる内容が含まれていません');
 
-        controller.addError(const SendMessageException.noAnswer());
+          controller.addError(const SendMessageException.noAnswer());
+        }
       }
+      // 応答の処理は Exception を捕捉するが、Error は捕捉しない。ここで取り
+      // こぼすとストリームが閉じられず、画面が生成中のまま止まってしまうため、
+      // 想定外の失敗もまとめて捕捉してエラーとして送出する。
+      // ignore: avoid_catches_without_on_clauses
+      catch (e, stackTrace) {
+        _logger.severe('応答の処理で想定外の失敗が発生: $e');
 
-      await controller.close();
+        unawaited(errorReportService.recordError(e, stackTrace));
+
+        controller.addError(
+          SendMessageException.uncategorized(message: '$e'),
+        );
+      } finally {
+        // 成否にかかわらずストリームを閉じ、画面の生成中の表示を終わらせる
+        await controller.close();
+      }
     }());
 
     return controller.stream;

@@ -250,6 +250,25 @@ void main() {
         expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
 
+      test('想定外の失敗が起きてもストリームが閉じ、エラーが送出されること', () async {
+        // Error は応答の処理の `on Exception` では捕捉されない。取りこぼすと
+        // ストリームが閉じられず、画面が生成中のまま止まってしまう。
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            throw StateError('想定外の失敗');
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+      });
+
       test('雑談マスターモードで返答テキストが空の場合、エラーが送出されること', () async {
         Stream<GenerateContentResponse> sendContentToModel(Content _) =>
             Stream.fromIterable([_textChunk('{"content": ""}')]);
