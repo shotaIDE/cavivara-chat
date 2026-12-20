@@ -5,6 +5,7 @@ import 'package:house_worker/ui/component/cavivara_portrait.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/component/supporter_title_caption.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/support_cavivara_presenter.dart';
 
 class AppDrawer extends ConsumerWidget {
@@ -33,12 +34,21 @@ class AppDrawer extends ConsumerWidget {
         .value
         ?.currentTitle;
 
+    // 開催中で、かつこれから獲得できるバッジが残っている場合のみ印を出す
+    final hasOngoingEvent =
+        ref.watch(obtainableYearEndEventBadgesProvider).value?.isNotEmpty ??
+        false;
+
     return Drawer(
       child: SafeArea(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _buildHeader(context, currentTitle),
+            _buildHeader(
+              context,
+              currentTitle,
+              hasOngoingEvent: hasOngoingEvent,
+            ),
             const Divider(),
             _buildTalkTile(context),
             _buildCameraTile(context),
@@ -50,7 +60,15 @@ class AppDrawer extends ConsumerWidget {
   }
 
   /// 額縁付きの肖像画と称号を表示し、タップで業績画面へ遷移するヘッダー。
-  Widget _buildHeader(BuildContext context, SupporterTitle? currentTitle) {
+  ///
+  /// イベントの開催中は印を添える。X での告知を見ていないユーザーにも、アプリを
+  /// 普通に使っているだけで開催に気づき、業績画面の案内までたどり着けるように
+  /// するためである。
+  Widget _buildHeader(
+    BuildContext context,
+    SupporterTitle? currentTitle, {
+    required bool hasOngoingEvent,
+  }) {
     final header = Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       child: Column(
@@ -64,6 +82,10 @@ class AppDrawer extends ConsumerWidget {
           if (currentTitle != null) ...[
             const SizedBox(height: 16),
             SupporterTitleCaption(title: currentTitle),
+          ],
+          if (hasOngoingEvent) ...[
+            const SizedBox(height: 12),
+            const _OngoingEventChip(),
           ],
         ],
       ),
@@ -121,6 +143,42 @@ class AppDrawer extends ConsumerWidget {
         Navigator.of(context).pop();
         onSelectSettings();
       },
+    );
+  }
+}
+
+/// イベントの開催中であることを示す控えめな印
+class _OngoingEventChip extends StatelessWidget {
+  const _OngoingEventChip();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.celebration,
+            size: 16,
+            color: theme.colorScheme.onTertiaryContainer,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'イベント開催中',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onTertiaryContainer,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

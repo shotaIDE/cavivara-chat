@@ -328,6 +328,83 @@ void main() {
     });
   });
 
+  group('obtainableYearEndEventBadges', () {
+    Future<void> earn(ProviderContainer container, AppBadge badge) {
+      return container
+          .read(earnedBadgesRepositoryProvider.notifier)
+          .add(EarnedBadge(badge: badge, earnedAt: DateTime(2027)));
+    }
+
+    test('開催期間外は空を返すこと', () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(obtainableYearEndEventBadgesProvider.future),
+        isEmpty,
+      );
+    });
+
+    test('年の瀬の期間は、その期間のバッジのみを返すこと', () async {
+      final container = createContainer(enableYearEnd: true);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(obtainableYearEndEventBadgesProvider.future),
+        <AppBadge>[AppBadge.yearEnd2026],
+      );
+    });
+
+    test('獲得済みのバッジは返さないこと', () async {
+      final container = createContainer(enableYearEnd: true);
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.yearEnd2026);
+
+      expect(
+        await container.read(obtainableYearEndEventBadgesProvider.future),
+        isEmpty,
+      );
+    });
+
+    test('年明けの期間に年の瀬のバッジが未獲得なら、相棒バッジは返さないこと', () async {
+      // 今の期間では条件を満たしようがないため、取り逃しを見せないようにする。
+      final container = createContainer(enableNewYear: true);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(obtainableYearEndEventBadgesProvider.future),
+        <AppBadge>[AppBadge.newYear2027],
+      );
+    });
+
+    test('年明けの期間に年の瀬のバッジを獲得済みなら、相棒バッジも返すこと', () async {
+      final container = createContainer(enableNewYear: true);
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.yearEnd2026);
+
+      expect(
+        await container.read(obtainableYearEndEventBadgesProvider.future),
+        <AppBadge>[AppBadge.newYear2027, yearCrossingBadge],
+      );
+    });
+
+    test('すべて獲得済みなら空を返すこと', () async {
+      final container = createContainer(enableNewYear: true);
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.yearEnd2026);
+      await earn(container, AppBadge.newYear2027);
+      await earn(container, yearCrossingBadge);
+
+      expect(
+        await container.read(obtainableYearEndEventBadgesProvider.future),
+        isEmpty,
+      );
+    });
+  });
+
   group('YearEndEventBadgeQueue', () {
     test('先頭から1件ずつ取り除けること', () {
       final container = createContainer();

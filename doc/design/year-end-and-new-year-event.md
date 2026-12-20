@@ -77,6 +77,7 @@
 | `currentYearEndEventPhase` | `null` を返す |
 | `YearEndEventPresenter.tryAwardOnMessageSent` | 冒頭で早期リターンし、バッジにも VP にも書き込まない |
 | `YearEndEventBadgeQueue` | 書き込む経路が付与処理しかないため、空のまま |
+| `obtainableYearEndEventBadges` | 開催期間を `null` と判定するため空を返す。ドロワーの印も業績画面の案内も表示されない |
 | `dailyLoginBonusVP` | 従来の付与量 (1VP) を返す |
 | `ChatMessages.sendMessage` からの呼び出し | 上記により実質的に何もしない。`unawaited` のため送信処理も遅延しない |
 | 会話画面のダイアログ監視 | 状態が空リストのままのため、ダイアログは表示されない |
@@ -411,7 +412,33 @@ const factory HeadsUpNotificationState.dailyLoginBonus({
 
 `_DailyLoginBonusNotificationBody` で、見出しを `ログインボーナス` / `年越しボーナス` に切り替える。
 
-### 11. デバッグ機能
+### 11. アプリ内でイベントに気づく導線 (新規)
+
+**配置**: `client/lib/ui/feature/home/year_end_event_presenter.dart`
+
+いま獲得できるバッジを返すプロバイダーを追加する。導線の表示可否はすべてこのプロバイダーが空かどうかで決まるため、開催判定と「何を見せてよいか」の判断が 1 箇所に集まる。
+
+```dart
+/// 開催中の期間に、これから獲得できる年末年始イベントのバッジ。
+///
+/// 相棒のバッジは、もう一方の期間のバッジをすでに獲得している場合にのみ含める。
+/// 今の期間では条件を満たしようがないユーザーに「獲得できないもの」を見せると、
+/// 取り逃しを突きつけることになるためである。
+@riverpod
+Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async { /* ... */ }
+```
+
+**配置**: `client/lib/ui/feature/stats/ongoing_event_section.dart` (新規)
+
+業績画面に表示する案内。イベント名、獲得できるバッジ、会話画面への導線を持つ。空の場合は `SizedBox.shrink()` を返す。非表示のときに余白だけが残らないよう、セクションの下の間隔もこのウィジェットが持つ。
+
+**配置**: `client/lib/ui/component/app_drawer.dart`
+
+ヘッダーの称号の下に「イベント開催中」の印を添える。
+
+いずれも取得に失敗した場合は表示しない。案内が出ないだけで、業績画面やドロワーの他の内容には影響しない。
+
+### 12. デバッグ機能
 
 **配置**: `client/lib/ui/feature/settings/debug_screen.dart`
 
@@ -435,6 +462,7 @@ Remote Config のフラグはデバッグ画面の一覧で現在値を確認で
 | ---------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `currentYearEndEventPhase`   | `test/ui/feature/home/year_end_event_presenter_test.dart`    | 両方 false なら null / 年の瀬のみ true / 年明けのみ true / 両方 true なら年明け                                                  |
 | `YearEndEventPresenter`      | 同上                                                         | 期間外は付与しない / 各期間の初回は付与する / 2 回目は付与しない / 片方のみでは相棒バッジが付かない / 2 つ目の獲得で相棒バッジも付与される / 相棒バッジは重複付与されない / VP が正しく加算される / デバッグ用の付与は期間外でも動く |
+| `obtainableYearEndEventBadges` | 同上                                                       | 期間外は空 / 獲得済みは返さない / 相棒バッジはもう一方の期間を獲得済みのときだけ返す / すべて獲得済みなら空                       |
 | `YearEndEventBadgeQueue`     | 同上                                                         | 先頭から 1 件ずつ取り除ける / 空でも例外にならない                                                                                |
 | `dailyLoginBonusVP`          | `test/ui/feature/home/home_presenter_test.dart` (既存に追加) | 期間中は 2VP / 期間外は 1VP                                                                                                       |
 | `AwardDailyLoginBonus`       | 同上                                                         | 期間中は 2VP と年越しボーナスの通知 / 期間外は 1VP と通常の通知                                                                   |

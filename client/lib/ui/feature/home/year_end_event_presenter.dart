@@ -23,6 +23,14 @@ const yearCrossingBadgeVP = 15;
 /// 年をまたいで両方の期間に参加した場合に獲得できるバッジ
 const AppBadge yearCrossingBadge = AppBadge.yearCrossing2026To2027;
 
+/// 期間に対応するバッジを返す。
+///
+/// 対応はUI層の表示属性ではなくイベントのロジックの関心事のため、ここで解決する。
+AppBadge _badgeOf(YearEndEventPhase phase) => switch (phase) {
+  YearEndEventPhase.yearEnd => AppBadge.yearEnd2026,
+  YearEndEventPhase.newYear => AppBadge.newYear2027,
+};
+
 /// 現在開催中の年末年始イベントの期間を返すプロバイダー。
 ///
 /// どちらの期間も開催していない場合は null を返す。
@@ -43,6 +51,45 @@ YearEndEventPhase? currentYearEndEventPhase(Ref ref) {
   }
 
   return null;
+}
+
+/// 開催中の期間に、これから獲得できる年末年始イベントのバッジ。
+///
+/// 開催していない場合と、獲得できるものが残っていない場合は空を返す。アプリ内で
+/// イベントを案内する導線は、このプロバイダーが空でないときだけ表示する。
+///
+/// 相棒のバッジは、もう一方の期間のバッジをすでに獲得している場合にのみ含める。
+/// 今の期間では条件を満たしようがないユーザーに「獲得できないもの」を見せると、
+/// 取り逃しを突きつけることになるためである。同じ理由で、期間が終われば一覧から
+/// 消え、獲得できなかったバッジが残り続けることはない。
+@riverpod
+Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async {
+  final phase = ref.watch(currentYearEndEventPhaseProvider);
+  if (phase == null) {
+    return const [];
+  }
+
+  final earnedBadges = await ref.watch(earnedBadgesRepositoryProvider.future);
+  final earnedBadgeTypes = earnedBadges
+      .map((earnedBadge) => earnedBadge.badge)
+      .toSet();
+
+  final obtainableBadges = <AppBadge>[];
+
+  final phaseBadge = _badgeOf(phase);
+  if (!earnedBadgeTypes.contains(phaseBadge)) {
+    obtainableBadges.add(phaseBadge);
+  }
+
+  final hasEveryOtherPhaseBadge = YearEndEventPhase.values
+      .where((other) => other != phase)
+      .every((other) => earnedBadgeTypes.contains(_badgeOf(other)));
+  if (hasEveryOtherPhaseBadge &&
+      !earnedBadgeTypes.contains(yearCrossingBadge)) {
+    obtainableBadges.add(yearCrossingBadge);
+  }
+
+  return obtainableBadges;
 }
 
 /// 獲得した年末年始イベントのバッジのうち、まだ祝福を表示していないもの。
@@ -212,12 +259,4 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
 
     return awardedBadges;
   }
-
-  /// 期間に対応するバッジを返す。
-  ///
-  /// 対応はUI層の表示属性ではなく付与ロジックの関心事のため、ここで解決する。
-  AppBadge _badgeOf(YearEndEventPhase phase) => switch (phase) {
-    YearEndEventPhase.yearEnd => AppBadge.yearEnd2026,
-    YearEndEventPhase.newYear => AppBadge.newYear2027,
-  };
 }
