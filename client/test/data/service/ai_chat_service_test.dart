@@ -196,6 +196,39 @@ void main() {
         expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
 
+      test('雑談マスターモードで返答テキストが空白のみの場合、エラーが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('{"content": "   "}')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
+      test('結社マスターモードで応答が空白のみの場合、エラーが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk(' '), _textChunk('\n')]);
+
+        final (_, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.plectrumSocietyMaster,
+          ),
+        );
+
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+
       test(
         '関数呼び出しの前にテキストを送出済みの場合、その後の応答が空でもエラーにならないこと',
         () async {

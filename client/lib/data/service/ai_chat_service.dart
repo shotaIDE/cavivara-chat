@@ -299,7 +299,9 @@ class AiChatService {
       // まとめて実行する。
       final functionCalls = <FunctionCall>[];
 
-      var hasEmittedText = false;
+      // 送出済みのテキスト。空白だけの応答は表示しても空の吹き出しに見えるため、
+      // チャンクごとの有無ではなく、全体が空白のみかどうかで判定する。
+      final emittedText = StringBuffer();
 
       await for (final chunk in responseStream) {
         functionCalls.addAll(chunk.functionCalls);
@@ -329,11 +331,13 @@ class AiChatService {
             // Function Calling使用時はレスポンススキーマを使えないため、
             // プレーンテキストのままチャンクごとに送出する
             controller.add(AiResponse(content: text));
-            hasEmittedText = true;
+            emittedText.write(text);
           case ChatMode.chitChatMaster:
             jsonBuffer.write(text);
         }
       }
+
+      final hasEmittedText = emittedText.toString().trim().isNotEmpty;
 
       if (functionCalls.isNotEmpty) {
         final hasEmittedAfterFunctionCalls = await _handleFunctionCalls(
@@ -373,9 +377,9 @@ class AiChatService {
           'suggestedReplies=${aiResponse.suggestedReplies}',
         );
 
-        // 返答テキストが空の場合、送出しても空の吹き出しが残るだけのため、
-        // 何も送出していないものとして扱う
-        if (aiResponse.content.isEmpty) {
+        // 返答テキストが空、または空白のみの場合、送出しても空の吹き出しが
+        // 残るだけのため、何も送出していないものとして扱う
+        if (aiResponse.content.trim().isEmpty) {
           return false;
         }
 
@@ -387,7 +391,7 @@ class AiChatService {
 
         // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
         final extractedContent = extractContentFromJson(fullJsonText);
-        if (extractedContent.isEmpty) {
+        if (extractedContent.trim().isEmpty) {
           return false;
         }
 
