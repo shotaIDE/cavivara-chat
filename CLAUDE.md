@@ -7,8 +7,14 @@ Before modifying code, be sure to do the following:
 1. Review any relevant coding standards. Development standards are located here:
 
 - [doc/coding-rule/](/doc/coding-rule/)
+  - [general-coding-rules.md](/doc/coding-rule/general-coding-rules.md): Style, domain models, state management, UI construction
+  - [git-and-review-workflow.md](/doc/coding-rule/git-and-review-workflow.md): How to update branches, how to split fixes into pull requests, how to handle review findings
 
-2. Review approximately five similar existing code snippets.
+2. When you write or change any text shown to users, follow this guideline:
+
+- [doc/requirement/user-facing-copy-guideline.md](/doc/requirement/user-facing-copy-guideline.md)
+
+3. Review approximately five similar existing code snippets.
 
 ## After Modifying Code
 
