@@ -470,13 +470,35 @@ class AiChatService {
     // 不完全なエスケープだけが残っていた場合（例: `\u304` で途切れた場合）、
     // 読み飛ばした結果が空文字になる。空文字を返すと呼び出し元のエラー処理を
     // 通らず、空の吹き出しが残るため、抽出できなかったものとして扱う。
-    final decodedContent = _decodeJsonStringEscapes(extractedContent);
+    final decodedContent = _removeTrailingLoneSurrogate(
+      _decodeJsonStringEscapes(extractedContent),
+    );
     if (decodedContent.isEmpty) {
       _logger.fine('contentフィールドのデコード結果が空になりました');
       return null;
     }
 
     return decodedContent;
+  }
+
+  /// 末尾に残った対のないサロゲートを取り除く
+  ///
+  /// 絵文字などはサロゲートペア（例: `\ud83d\ude00`）で表されるため、出力
+  /// トークンの上限に達してペアの途中で途切れると、上位サロゲートだけが残る。
+  /// そのままでは不正なUTF-16となり、文字化けして表示されてしまう。
+  String _removeTrailingLoneSurrogate(String value) {
+    if (value.isEmpty) {
+      return value;
+    }
+
+    final lastCodeUnit = value.codeUnitAt(value.length - 1);
+    const highSurrogateStart = 0xD800;
+    const highSurrogateEnd = 0xDBFF;
+    if (lastCodeUnit < highSurrogateStart || lastCodeUnit > highSurrogateEnd) {
+      return value;
+    }
+
+    return value.substring(0, value.length - 1);
   }
 
   /// JSON文字列のエスケープをデコードする

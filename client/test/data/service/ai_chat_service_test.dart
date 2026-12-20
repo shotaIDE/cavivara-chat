@@ -133,6 +133,21 @@ void main() {
         expect(service.extractContentFromJson(json), isNull);
       });
 
+      test('サロゲートペアをデコードできること', () {
+        const json = r'{"content": "やったー\ud83d\ude00"}';
+        expect(service.extractContentFromJson(json), equals('やったー😀'));
+      });
+
+      test('サロゲートペアの途中で途切れている場合は末尾を取り除くこと', () {
+        const json = r'{"content": "やったー\ud83d';
+        expect(service.extractContentFromJson(json), equals('やったー'));
+      });
+
+      test('対のないサロゲートのみの場合はnullを返すこと', () {
+        const json = r'{"content": "\ud83d';
+        expect(service.extractContentFromJson(json), isNull);
+      });
+
       test('ユニコードエスケープが16進数の手前で途切れていても抽出できること', () {
         const json = r'{"content": "回答\u';
         expect(service.extractContentFromJson(json), equals('回答'));
