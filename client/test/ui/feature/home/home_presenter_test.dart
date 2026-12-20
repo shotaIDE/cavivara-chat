@@ -11,10 +11,13 @@ import 'package:house_worker/data/model/initial_chat_suggestions_config.dart';
 import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/model/send_message_exception.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
+import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/ai_chat_service.dart';
 import 'package:house_worker/data/service/cavivara_profile_service.dart';
 import 'package:house_worker/data/service/initial_chat_suggestions_config_service.dart';
 import 'package:house_worker/data/service/preference_service.dart';
+import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:house_worker/ui/component/heads_up_notification_presenter.dart';
 import 'package:house_worker/ui/feature/home/home_presenter.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -84,6 +87,10 @@ void main() {
           cavivaraProfileProvider.overrideWith(
             (ref) => testCavivaraProfile,
           ),
+          // 送信完了後に年末年始イベントの開催状況を参照する。Remote Config は
+          // Firebase の初期化を必要とするため、期間外として値を上書きする。
+          enableYearEndEvent2026Provider.overrideWith((_) => false),
+          enableNewYearEvent2027Provider.overrideWith((_) => false),
         ],
       );
     });
@@ -872,6 +879,97 @@ void main() {
       }
 
       expect(selectedCautions.length, greaterThan(1));
+    });
+  });
+
+  group('Home Presenter - Daily Login Bonus', () {
+    /// Remote Config は Firebase の初期化を必要とするため、単体テストでは
+    /// 値を上書きする。
+    ProviderContainer createContainer({required bool isYearEndEvent}) {
+      return ProviderContainer(
+        overrides: [
+          enableYearEndEvent2026Provider.overrideWith((_) => isYearEndEvent),
+          enableNewYearEvent2027Provider.overrideWith((_) => false),
+        ],
+      );
+    }
+
+    /// ログインボーナスの付与は非同期に進むため、通知が表示されるまで
+    /// イベントループを回して待つ。
+    Future<void> waitForNotification(ProviderContainer container) async {
+      for (var i = 0; i < 200; i++) {
+        final isShown = container
+            .read(headsUpNotificationProvider)
+            .maybeWhen(dailyLoginBonus: (_, _) => true, orElse: () => false);
+        if (isShown) {
+          return;
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+
+    test('イベント期間外は1VPであること', () {
+      final container = createContainer(isYearEndEvent: false);
+      addTearDown(container.dispose);
+
+      expect(container.read(dailyLoginBonusVPProvider), 1);
+    });
+
+    test('イベント期間中は2VPであること', () {
+      final container = createContainer(isYearEndEvent: true);
+      addTearDown(container.dispose);
+
+      expect(container.read(dailyLoginBonusVPProvider), 2);
+    });
+
+    test('イベント期間外は1VPが付与され、通常の通知が表示されること', () async {
+      final container = createContainer(isYearEndEvent: false);
+      addTearDown(container.dispose);
+
+      container.listen(awardDailyLoginBonusProvider, (_, _) {});
+      await waitForNotification(container);
+
+      expect(await container.read(vivaPointRepositoryProvider.future), 1);
+      expect(
+        container
+            .read(headsUpNotificationProvider)
+            .maybeWhen(
+              dailyLoginBonus: (earnedVP, isYearEndEvent) => (
+                earnedVP,
+                isYearEndEvent,
+              ),
+              orElse: () => null,
+            ),
+        (1, false),
+      );
+    });
+
+    test('イベント期間中は2VPが付与され、年越しボーナスの通知が表示されること', () async {
+      final container = createContainer(isYearEndEvent: true);
+      addTearDown(container.dispose);
+
+      container.listen(awardDailyLoginBonusProvider, (_, _) {});
+      await waitForNotification(container);
+
+      expect(await container.read(vivaPointRepositoryProvider.future), 2);
+      expect(
+        container
+            .read(headsUpNotificationProvider)
+            .maybeWhen(
+              dailyLoginBonus: (earnedVP, isYearEndEvent) => (
+                earnedVP,
+                isYearEndEvent,
+              ),
+              orElse: () => null,
+            ),
+        (2, true),
+      );
     });
   });
 }

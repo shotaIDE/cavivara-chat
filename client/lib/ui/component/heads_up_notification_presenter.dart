@@ -19,6 +19,11 @@ sealed class HeadsUpNotificationState with _$HeadsUpNotificationState {
   /// ログインボーナスの通知
   const factory HeadsUpNotificationState.dailyLoginBonus({
     required int earnedVP,
+
+    /// 年末年始イベントの期間中の増量分か否か
+    ///
+    /// 見出しの文言だけが変わるため、状態を増やさずフィールドで区別する。
+    @Default(false) bool isYearEndEvent,
   }) = _DailyLoginBonus;
 }
 
@@ -48,9 +53,15 @@ class HeadsUpNotification extends _$HeadsUpNotification {
   }
 
   /// ログインボーナスの通知を表示
-  void showDailyLoginBonus({required int earnedVP}) {
+  void showDailyLoginBonus({
+    required int earnedVP,
+    bool isYearEndEvent = false,
+  }) {
     _dismissTimer?.cancel();
-    state = HeadsUpNotificationState.dailyLoginBonus(earnedVP: earnedVP);
+    state = HeadsUpNotificationState.dailyLoginBonus(
+      earnedVP: earnedVP,
+      isYearEndEvent: isYearEndEvent,
+    );
     _dismissTimer = Timer(const Duration(seconds: 5), hide);
   }
 

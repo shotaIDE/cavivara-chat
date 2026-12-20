@@ -22,6 +22,7 @@ import 'package:house_worker/data/service/cavivara_profile_service.dart';
 import 'package:house_worker/data/service/initial_chat_suggestions_config_service.dart';
 import 'package:house_worker/ui/component/heads_up_notification_presenter.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'home_presenter.g.dart';
@@ -174,6 +175,15 @@ class ChatMessages extends _$ChatMessages {
       if (lastSuggestedReplies.isNotEmpty) {
         ref.read(suggestedRepliesProvider.notifier).save(lastSuggestedReplies);
       }
+
+      // 年末年始イベントのバッジ付与を試みる。獲得すると祝福のダイアログが
+      // 表示されるため、カヴィヴァラさんの返答を読み終えられるよう、応答を
+      // 受け切った後に呼び出す。送信処理を待たせないため待ち受けない。
+      unawaited(
+        ref
+            .read(yearEndEventPresenterProvider.notifier)
+            .tryAwardOnMessageSent(),
+      );
     }
   }
 
@@ -365,6 +375,19 @@ class AwardFirstMessageBonus extends _$AwardFirstMessageBonus {
 /// ログインボーナスで付与するVP
 const _dailyLoginBonusVP = 1;
 
+/// 年末年始イベントの期間中のログインボーナスで付与するVP
+const _yearEndEventDailyLoginBonusVP = 2;
+
+/// 当日のログインボーナスで付与するVP
+///
+/// 年末年始イベントの期間中は増量する。期間外は従来どおりの付与量に戻る。
+@riverpod
+int dailyLoginBonusVP(Ref ref) {
+  final phase = ref.watch(currentYearEndEventPhaseProvider);
+
+  return phase == null ? _dailyLoginBonusVP : _yearEndEventDailyLoginBonusVP;
+}
+
 /// 1日1回のログインボーナスを付与するプロバイダー。
 ///
 /// 画面表示などでこのプロバイダーが監視されたタイミングで、当日がまだ付与済み
@@ -379,6 +402,10 @@ class AwardDailyLoginBonus extends _$AwardDailyLoginBonus {
   }
 
   Future<void> _tryAwardDailyLoginBonus() async {
+    // await をまたぐ前に、イベントの開催状況から付与量と通知の文言を決める。
+    final isYearEndEvent = ref.read(currentYearEndEventPhaseProvider) != null;
+    final earnedVP = ref.read(dailyLoginBonusVPProvider);
+
     final grantedDates = await ref.read(
       loginBonusGrantedDatesRepositoryProvider.future,
     );
@@ -402,9 +429,7 @@ class AwardDailyLoginBonus extends _$AwardDailyLoginBonus {
     }
 
     // VPを付与
-    await ref
-        .read(vivaPointRepositoryProvider.notifier)
-        .addPoint(_dailyLoginBonusVP);
+    await ref.read(vivaPointRepositoryProvider.notifier).addPoint(earnedVP);
     if (!ref.mounted) {
       return;
     }
@@ -420,7 +445,10 @@ class AwardDailyLoginBonus extends _$AwardDailyLoginBonus {
     // 通知を表示
     ref
         .read(headsUpNotificationProvider.notifier)
-        .showDailyLoginBonus(earnedVP: _dailyLoginBonusVP);
+        .showDailyLoginBonus(
+          earnedVP: earnedVP,
+          isYearEndEvent: isYearEndEvent,
+        );
   }
 }
 

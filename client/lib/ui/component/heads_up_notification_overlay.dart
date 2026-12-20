@@ -49,13 +49,14 @@ class HeadsUpNotificationOverlay extends ConsumerWidget {
                       newTitleName: newTitleName,
                     ),
                   ),
-                  dailyLoginBonus: (earnedVP) => Dismissible(
+                  dailyLoginBonus: (earnedVP, isYearEndEvent) => Dismissible(
                     key: const ValueKey('dailyLoginBonus'),
                     direction: DismissDirection.up,
                     onDismissed: (_) =>
                         ref.read(headsUpNotificationProvider.notifier).hide(),
                     child: _DailyLoginBonusNotificationBody(
                       earnedVP: earnedVP,
+                      isYearEndEvent: isYearEndEvent,
                     ),
                   ),
                 ),
@@ -124,14 +125,18 @@ class _FirstMessageBonusNotificationBody extends StatelessWidget {
 class _DailyLoginBonusNotificationBody extends StatelessWidget {
   const _DailyLoginBonusNotificationBody({
     required this.earnedVP,
+    required this.isYearEndEvent,
   });
 
   final int earnedVP;
 
+  /// 年末年始イベントの期間中の増量分か否か
+  final bool isYearEndEvent;
+
   @override
   Widget build(BuildContext context) {
     final title = Text(
-      'ログインボーナス',
+      isYearEndEvent ? '年越しボーナス' : 'ログインボーナス',
       style: Theme.of(context).textTheme.titleMedium,
     );
 
