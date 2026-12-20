@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年末年始イベント X投稿 レビュー</title>
+<style>
+  :root {
+    --bg: #f3efe9;
+    --surface: #ffffff;
+    --surface-sub: #faf8f5;
+    --border: #e2ddd4;
+    --text: #1f2328;
+    --text-sub: #6b7280;
+    --accent: #1a237e;
+    --ok: #1b7f4b;
+    --ng: #c62828;
+    --warn: #b26a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #22211f;
+      --surface: #2c2b29;
+      --surface-sub: #333230;
+      --border: #45433f;
+      --text: #f2ede3;
+      --text-sub: #a8a49c;
+      --accent: #9fa8da;
+      --ok: #6ec28f;
+      --ng: #ef9a9a;
+      --warn: #e0b060;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 32px 16px 80px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.7;
+  }
+
+  .container { max-width: 1120px; margin: 0 auto; }
+
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: 0.02em; }
+  h2 {
+    font-size: 1.2rem;
+    margin: 56px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 { font-size: 1rem; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  .lead { color: var(--text-sub); font-size: 0.95rem; margin-bottom: 28px; }
+
+  .note {
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 14px 18px;
+    font-size: 0.9rem;
+    margin-bottom: 24px;
+  }
+  .note strong { color: var(--accent); }
+  .note ul { margin: 8px 0 0; padding-left: 20px; }
+  .note li { margin-bottom: 4px; }
+
+  /* ---- 操作パネル ---- */
+  .controls {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: center;
+    padding: 12px 18px;
+    margin-bottom: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-size: 0.88rem;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+  .controls label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+
+  /* ---- 表 ---- */
+  .table-scroll { overflow-x: auto; margin-bottom: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; min-width: 640px; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--surface-sub); font-weight: 600; white-space: nowrap; }
+  td code { font-size: 0.85em; }
+
+  /* ---- 投稿カード ---- */
+  .post {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 28px;
+  }
+  .post-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .post-no {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .post-kind { font-weight: 600; }
+  .post-when { color: var(--text-sub); font-size: 0.88rem; }
+  .flag-state {
+    margin-left: auto;
+    font-size: 0.78rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    color: var(--text-sub);
+    white-space: nowrap;
+  }
+
+  .post-body-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .post-body-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ---- X ポスト風プレビュー ---- */
+  .x-card {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    background: var(--surface-sub);
+  }
+  .x-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .x-avatar {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: #3a3a3a;
+    display: grid; place-items: center;
+    overflow: hidden; flex: none;
+  }
+  .x-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .x-name { font-weight: 700; font-size: 0.92rem; line-height: 1.3; }
+  .x-handle { color: var(--text-sub); font-size: 0.82rem; }
+  .x-text {
+    white-space: pre-wrap;
+    font-size: 0.95rem;
+    line-height: 1.75;
+    margin-bottom: 10px;
+  }
+  .x-tag { color: #1d9bf0; }
+  .x-media {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .x-media .eyecatch { border-radius: 0; border: none; }
+  .x-meta { color: var(--text-sub); font-size: 0.8rem; }
+
+  /* ---- 計測 ---- */
+  .metrics { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font-size: 0.78rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .chip.ok { color: var(--ok); border-color: currentColor; }
+  .chip.ng { color: var(--ng); border-color: currentColor; font-weight: 700; }
+  .chip.warn { color: var(--warn); border-color: currentColor; }
+
+  .alt-text {
+    margin-top: 12px;
+    font-size: 0.82rem;
+    color: var(--text-sub);
+    background: var(--surface-sub);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .alt-text b { color: var(--text); }
+
+  /* ---- アイキャッチ画像 ---- */
+  .eyecatch-wrap { }
+  .eyecatch-label {
+    font-size: 0.78rem;
+    color: var(--text-sub);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .eyecatch {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 4%;
+    padding: 0 6%;
+    color: #fff;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+    container-type: inline-size;
+  }
+  /* 原寸（1200 x 675）表示。スクリーンショットでの書き出し用 */
+  body.actual-size .eyecatch {
+    width: 1200px;
+    height: 675px;
+    max-width: none;
+    aspect-ratio: auto;
+  }
+  body.actual-size .post-body-grid { grid-template-columns: 1fr; }
+  body.actual-size .x-media { overflow-x: auto; }
+
+  /* Gemini で生成した背景イラスト。未生成の場合は読み込みに失敗して取り除かれ、
+     グラデーションの下地だけが残る。 */
+  .eyecatch > .ec-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+  }
+  /* 生成画像にカヴィヴァラさんが描かれているため、立ち絵の重ね置きをやめる */
+  .eyecatch:has(.ec-art) .ec-portrait,
+  .eyecatch:has(.ec-art) .ec-portrait-missing { display: none; }
+
+  .eyecatch::after {
+    /* 文字の可読性を上げるための暗幕 */
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, rgba(0,0,0,0.58) 0%, rgba(0,0,0,0.30) 55%, rgba(0,0,0,0.52) 100%);
+  }
+  .eyecatch > * { position: relative; z-index: 1; }
+
+  .ec-visual { flex: none; display: flex; align-items: center; gap: 4cqw; }
+  .ec-copy { flex: 1; min-width: 0; }
+  .ec-headline {
+    font-size: 6.4cqw;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+    margin-bottom: 1.6cqw;
+  }
+  .ec-sub {
+    font-size: 3.4cqw;
+    letter-spacing: 0.12em;
+    opacity: 0.92;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+  }
+  .ec-footer {
+    position: absolute;
+    left: 6%;
+    bottom: 5%;
+    font-size: 2.6cqw;
+    letter-spacing: 0.22em;
+    opacity: 0.8;
+    z-index: 1;
+  }
+  .ec-portrait {
+    height: 74cqh;
+    width: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 18px rgba(0,0,0,0.5));
+  }
+  .ec-portrait-missing {
+    width: 26cqw; height: 74cqh;
+    border: 2px dashed rgba(255,255,255,0.55);
+    border-radius: 8px;
+    display: grid; place-items: center;
+    font-size: 2.4cqw;
+    text-align: center;
+    padding: 4%;
+    font-family: -apple-system, sans-serif;
+  }
+
+  /* ---- バッジ（AppBadgeIcon の再現） ---- */
+  .badge {
+    --s: 120px;
+    width: var(--s);
+    height: var(--s);
+    border-radius: calc(var(--s) * 0.24);
+    background: linear-gradient(135deg, var(--c1), var(--c2), var(--c3));
+    border: calc(var(--s) * 0.03) solid rgba(255,255,255,0.6);
+    box-shadow: 0 calc(var(--s) * 0.08) calc(var(--s) * 0.16) rgba(0,0,0,0.4);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .badge-backdrop {
+    width: 62%;
+    height: 62%;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.18);
+    display: grid;
+    place-items: center;
+  }
+  .badge svg.glyph { width: 68%; height: 68%; color: #fff; }
+  .badge.silhouette {
+    background: linear-gradient(135deg, #555, #333, #1c1c1c);
+    box-shadow: 0 calc(var(--s) * 0.08) calc(var(--s) * 0.16) rgba(0,0,0,0.45);
+  }
+  .badge.silhouette svg.glyph { opacity: 0.22; }
+
+  .ec-visual .badge { --s: 26cqw; }
+  .ec-visual.trio .badge { --s: 16cqw; }
+
+  /* ---- バッジ見本ギャラリー ---- */
+  .badge-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 24px;
+  }
+  .badge-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+  }
+  .badge-item .badge { margin: 0 auto 14px; --s: 104px; }
+  .badge-item .name { font-weight: 700; font-size: 0.95rem; }
+  .badge-item .desc { font-size: 0.8rem; color: var(--text-sub); margin-top: 6px; }
+  .badge-item .hex { font-size: 0.72rem; color: var(--text-sub); margin-top: 10px; font-family: ui-monospace, monospace; }
+
+  .checklist { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
+  .checklist li { padding: 4px 0 4px 26px; position: relative; }
+  .checklist li::before {
+    content: "□";
+    position: absolute; left: 4px; top: 4px;
+    color: var(--text-sub);
+  }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text-sub);
+  }
+</style>
+</head>
+<body>
+
+<!-- アイコンのスプライト定義。アプリ内の Material Symbols を参考に作図したもの -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- local_cafe 相当 -->
+    <symbol id="ic-cafe" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6.5 2.6c0 1.1 1 1.1 1 2.2s-1 1.1-1 2.2"/>
+        <path d="M10 2.6c0 1.1 1 1.1 1 2.2s-1 1.1-1 2.2"/>
+        <path d="M3.5 9.5h12v4.2a6 6 0 0 1-12 0z"/>
+        <path d="M15.5 10.4h1.8a2.6 2.6 0 0 1 0 5.2h-1.8"/>
+        <path d="M3 21h14"/>
+      </g>
+    </symbol>
+    <!-- waving_hand 相当 -->
+    <symbol id="ic-wave" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 4.2a1.3 1.3 0 0 1 2.6 0v5.6"/>
+        <path d="M13.6 3.4a1.3 1.3 0 0 1 2.6 0v6.4"/>
+        <path d="M16.2 5.2a1.3 1.3 0 0 1 2.6 0v6.6"/>
+        <path d="M8.4 7.6a1.3 1.3 0 0 1 2.6 0v5.4"/>
+        <path d="M8.4 11.2 7 12.6a2.4 2.4 0 0 0-.3 3l1.6 2.4a6.6 6.6 0 0 0 5.5 3h.4a4.6 4.6 0 0 0 4.6-4.6v-4.6"/>
+        <path d="M4.2 4.6 2.8 3.2M3.2 8.4H1.3M5.6 2.6 5.2 1"/>
+      </g>
+    </symbol>
+    <!-- handshake 相当 -->
+    <symbol id="ic-handshake" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1.6 9.4 5 7.6l4 3.1 2.2-1 3.4 2.6"/>
+        <path d="M22.4 9.4 19 7.6l-3.6 2.1"/>
+        <path d="M9 10.7 6.6 13a1.7 1.7 0 0 0 2.4 2.4l.7-.7"/>
+        <path d="M9.7 14.7a1.7 1.7 0 0 0 2.4 2.4l.6-.6"/>
+        <path d="M12.7 16.5a1.7 1.7 0 0 0 2.4 2.4"/>
+        <path d="M5 7.6v7.8M19 7.6v7.8"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="container">
+
+  <h1>年末年始イベント「年越しの留守番」 X投稿レビュー</h1>
+  <p class="lead">
+    投稿文案とアイキャッチ画像を、実際の見え方に近い形で確認するためのページ。
+    文案の正本は <code>doc/promotion/year-end-and-new-year-event.md</code>、イベント本体の仕様は
+    <code>doc/requirement/year-end-and-new-year-event.md</code> に記載する。
+  </p>
+
+  <div class="note">
+    <strong>このページの使い方</strong>
+    <ul>
+      <li><b>文案のレビュー</b>: 各投稿の文字数と禁止語を自動判定している。赤いチップが出ていないことを確認する。</li>
+      <li><b>アイキャッチの確認</b>: 全 7 投稿に画像を添付する前提で、各投稿のアイキャッチを原寸比で描画している。</li>
+      <li><b>画像の書き出し</b>: 上部の「原寸表示 (1200 × 675)」を有効にすると、アイキャッチが書き出しサイズそのままで表示される。その領域をスクリーンショットして入稿用画像とする。</li>
+      <li><b>バッジの見た目</b>: アプリの <code>AppBadgeIcon</code> と同じ角丸・グラデーション・影の比率で再現している。ただしアイコンの図形は Material Symbols を参考に作図した近似であり、入稿画像の作成時はアプリと同じ字形に差し替える。</li>
+      <li><b>立ち絵</b>: 既存アセット <code>client/assets/image/cavivara_0X.png</code> を相対パスで参照している。リポジトリのルートから開いた場合のみ表示される。</li>
+      <li><b>生成した背景イラスト</b>: <code>doc/promotion/art/</code> に所定のファイル名で置くと、自動的に背景として表示される。未生成の場合はバッジのグラデーションが下地になる。生成用のプロンプトは告知設計書に記載する。</li>
+    </ul>
+  </div>
+
+  <div class="controls">
+    <label><input type="checkbox" id="toggle-actual"> 原寸表示 (1200 × 675)</label>
+    <label><input type="checkbox" id="toggle-overlay" checked> 暗幕を表示</label>
+    <label><input type="checkbox" id="toggle-card" checked> X ポスト風の枠を表示</label>
+    <span id="summary" style="margin-left:auto; color: var(--text-sub);"></span>
+  </div>
+
+  <h2>投稿カレンダー</h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>#</th><th>日時</th><th>種別</th><th>Remote Config の状態</th><th>アイキャッチ</th></tr>
+      </thead>
+      <tbody id="calendar"></tbody>
+    </table>
+  </div>
+  <p style="font-size:0.85rem; color:var(--text-sub);">
+    投稿時刻は、生活リズムを前提にしない時間帯 (午前中・夕方) を選ぶ。深夜投稿は行わない。
+  </p>
+
+  <h2>投稿プレビュー</h2>
+  <div id="posts"></div>
+
+  <h2>バッジ見本</h2>
+  <p style="font-size:0.88rem; color:var(--text-sub);">
+    アプリ内での表示と同じ配色・形状。アイキャッチ画像はこの見た目をそのまま使い、告知で見たものがそのまま獲得できる既視感をつくる。
+  </p>
+  <div class="badge-gallery" id="gallery"></div>
+
+  <h2>投稿前チェックリスト</h2>
+  <ul class="checklist">
+    <li>Remote Config のフラグを前日までに <code>true</code> にした</li>
+    <li>デバッグ画面でフラグが <code>true</code> と表示されることを実機で確認した</li>
+    <li>実機で会話し、実際にバッジを獲得できることを確認した</li>
+    <li>配慮方針の禁止語が含まれていない (本ページの自動判定が全て緑)</li>
+    <li>バッジ名・期間・日付がアプリの実装と一致している</li>
+    <li>リンクが正しく開く (プレースホルダー URL が残っていない)</li>
+    <li>アイキャッチ画像を添付し、代替テキストを設定した</li>
+    <li>ハッシュタグが 2 つ以内に収まっている</li>
+  </ul>
+
+  <footer>
+    レビュー用の静的ページ。文案を変更した場合は、このファイル内の <code>POSTS</code> と Markdown の正本の両方を更新する。
+  </footer>
+</div>
+
+<script>
+  // 要件定義書「配慮方針」で禁止した語。文案を編集したら再読み込みで再判定される。
+  const BANNED = [
+    '夜勤', '出勤', '残業', 'シフト', '仕事納め', '仕事始め',
+    '皆勤', '精勤', '無遅刻', '欠勤',
+    'お休み中', '帰省', '家族と', 'ゆっくり休',
+    '除夜の鐘', '初詣', '祈願',
+  ];
+
+  const BADGES = {
+    yearEnd: {
+      name: '年の瀬の寄り道',
+      desc: '年の瀬に、留守番中のカヴィヴァラさんに顔を出しました。',
+      colors: ['#5C6BC0', '#303F9F', '#1A237E'],
+      glyph: 'ic-cafe',
+      glyphNote: 'local_cafe',
+    },
+    newYear: {
+      name: '年明けの一声',
+      desc: '年が明けて、カヴィヴァラさんに最初の一声をかけました。',
+      colors: ['#FFE082', '#FFA726', '#E64A19'],
+      glyph: 'ic-wave',
+      glyphNote: 'waving_hand',
+    },
+    crossing: {
+      name: 'ゆく年くる年の相棒',
+      desc: '年をまたいで、カヴィヴァラさんのそばにいました。',
+      colors: ['#FFF59D', '#E6B422', '#B8860B'],
+      glyph: 'ic-handshake',
+      glyphNote: 'handshake',
+    },
+  };
+
+  const POSTS = [
+    {
+      no: 1,
+      when: '配信完了の翌日',
+      kind: '予告',
+      flag: '両方 false',
+      body: '年末年始、結社の事務所の留守番を言いつかったヴィヴァ。\nどうせ誰も来ないと思うので、アプリを開いてくれた人には記念のバッジを用意しておくヴィヴァ。\n12月26日からヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '01-year-end-office.png',
+        type: 'badge', badge: 'yearEnd',
+        headline: '事務所に、<br>居ります。', sub: '12 / 26 START',
+      },
+      alt: '藍から紺のグラデーションのバッジ「年の瀬の寄り道」と、「事務所に、居ります。」「12/26 START」の文字。',
+    },
+    {
+      no: 2,
+      when: '12/26 午前',
+      kind: '年の瀬の開始',
+      flag: '年の瀬 true (前日に設定)',
+      body: '本日から、事務所の留守番が始まったヴィヴァ。\n年内に一度でも話しかけてくれた方には「年の瀬の寄り道」のバッジをお渡しするヴィヴァ。\n一言で十分ヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '01-year-end-office.png',
+        type: 'badge', badge: 'yearEnd',
+        headline: '年の瀬の寄り道', sub: '12 / 26 — 12 / 31',
+      },
+      alt: '藍から紺のグラデーションのバッジ「年の瀬の寄り道」と、獲得期間 12月26日から12月31日の表示。',
+    },
+    {
+      no: 3,
+      when: '12/29',
+      kind: '中間リマインド',
+      flag: '年の瀬 true',
+      body: '今年を振り返る相手がほしくなったら、事務所にいるヴィヴァ。\nマンドリンの話でも、来年に持ち越したくない悩みでも、聞くだけは聞くヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '02-year-end-cavivara.png',
+        type: 'portrait', portrait: 'cavivara_02.png', badge: 'yearEnd',
+        headline: '今年を振り返る<br>相手、いるヴィヴァ？', sub: '',
+      },
+      alt: 'カヴィヴァラさんの立ち絵と、「今年を振り返る相手、いるヴィヴァ？」の文字。',
+    },
+    {
+      no: 4,
+      when: '12/31 夕方',
+      kind: '年の瀬の締めと予告',
+      flag: '年の瀬 true',
+      body: '年内の留守番も今日までヴィヴァ。\n年が明けてからも声をかけてくれた方には、もう一つ、年をまたいで付き合ってくれた証をお渡しするヴィヴァ。\n事務所は元日も開いてるヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '03-year-crossing.png',
+        type: 'badge', badge: 'crossing', silhouette: true,
+        headline: '年をまたぐと、<br>もう一つ。', sub: '1 / 1 — 1 / 7',
+      },
+      alt: '中身が伏せられた金色のバッジのシルエットと、「年をまたぐと、もう一つ。」「1/1 — 1/7」の文字。',
+    },
+    {
+      no: 5,
+      when: '1/1 午前',
+      kind: '年明けの開始',
+      flag: '年明け true (前日に設定)',
+      body: 'あけましておめでとうヴィヴァ。\n事務所は今日も通常どおりヴィヴァ。\n最初の一声をかけてくれた方には「年明けの一声」のバッジをお渡しするヴィヴァ。7日までヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '04-new-year-office.png',
+        type: 'badge', badge: 'newYear',
+        headline: '年明けの一声', sub: '1 / 1 — 1 / 7',
+      },
+      alt: '金から朱のグラデーションのバッジ「年明けの一声」と、獲得期間 1月1日から1月7日の表示。',
+    },
+    {
+      no: 6,
+      when: '1/4',
+      kind: '中間リマインド',
+      flag: '年明け true',
+      body: '新しい年の目標が決まらない方、弾き初めの曲を決めかねている方、事務所まで来てほしいヴィヴァ。\n決めるのは手伝えないかもしれないが、付き合うことはできるヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '04-new-year-office.png',
+        type: 'portrait', portrait: 'cavivara_04.png', badge: 'newYear',
+        headline: '弾き初めの相談、<br>受付中ヴィヴァ。', sub: '',
+      },
+      alt: 'カヴィヴァラさんの立ち絵と、「弾き初めの相談、受付中ヴィヴァ。」の文字。',
+    },
+    {
+      no: 7,
+      when: '1/7 夕方',
+      kind: '御礼',
+      flag: '年明け true',
+      body: '年末年始の留守番、付き合ってくれてありがとうヴィヴァ。\nおかげで思ったより静かではなかったヴィヴァ。\n事務所は年中無休なので、またいつでも来てほしいヴィヴァ。',
+      tag: '#カヴィヴァラチャット',
+      eyecatch: {
+        art: '05-thanks.png',
+        type: 'trio',
+        headline: 'ありがとう<br>ヴィヴァ。', sub: '',
+      },
+      alt: '「年の瀬の寄り道」「年明けの一声」「ゆく年くる年の相棒」の3つのバッジと、「ありがとうヴィヴァ。」の文字。',
+    },
+  ];
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  function badgeHtml(key, { silhouette = false } = {}) {
+    const b = BADGES[key];
+    const cls = silhouette ? 'badge silhouette' : 'badge';
+    const style = `--c1:${b.colors[0]};--c2:${b.colors[1]};--c3:${b.colors[2]}`;
+    return `<div class="${cls}" style="${style}" role="img" aria-label="${esc(b.name)}">
+      <div class="badge-backdrop"><svg class="glyph"><use href="#${b.glyph}"></use></svg></div>
+    </div>`;
+  }
+
+  function eyecatchHtml(ec) {
+    let visual = '';
+    let bgKey = ec.badge || 'crossing';
+
+    if (ec.type === 'badge') {
+      visual = `<div class="ec-visual">${badgeHtml(ec.badge, { silhouette: ec.silhouette })}</div>`;
+    } else if (ec.type === 'trio') {
+      visual = `<div class="ec-visual trio">
+        ${badgeHtml('yearEnd')}${badgeHtml('newYear')}${badgeHtml('crossing')}
+      </div>`;
+    } else if (ec.type === 'portrait') {
+      visual = `<div class="ec-visual">
+        <img class="ec-portrait" src="../../client/assets/image/${ec.portrait}" alt=""
+             onerror="this.outerHTML='<div class=&quot;ec-portrait-missing&quot;>立ち絵<br>${ec.portrait}</div>'">
+      </div>`;
+    }
+
+    const c = BADGES[bgKey].colors;
+    const bg = `background: linear-gradient(135deg, ${c[0]}, ${c[1]}, ${c[2]})`;
+
+    // 生成画像があれば背景として敷く。無い場合は読み込みに失敗して取り除かれる。
+    const art = ec.art
+      ? `<img class="ec-art" src="art/${ec.art}" alt="" onerror="this.remove()">`
+      : '';
+
+    return `<div class="eyecatch" style="${bg}">
+      ${art}
+      ${visual}
+      <div class="ec-copy">
+        <div class="ec-headline">${ec.headline}</div>
+        ${ec.sub ? `<div class="ec-sub">${ec.sub}</div>` : ''}
+      </div>
+      <div class="ec-footer">カヴィヴァラチャット</div>
+    </div>`;
+  }
+
+  function analyze(post) {
+    const bodyLen = [...post.body.replace(/\n/g, '')].length;
+    const totalLen = [...(post.body + '\n\n' + post.tag).replace(/\n/g, '')].length;
+    const haystack = post.body + ' ' + post.tag + ' ' + post.eyecatch.headline.replace(/<br>/g, '') + ' ' + (post.eyecatch.sub || '');
+    const hits = BANNED.filter((w) => haystack.includes(w));
+    return { bodyLen, totalLen, hits };
+  }
+
+  // ---- 投稿カレンダー ----
+  document.getElementById('calendar').innerHTML = POSTS.map((p) => {
+    const ecLabel = p.eyecatch.type === 'trio'
+      ? 'バッジ 3 種'
+      : p.eyecatch.type === 'portrait'
+        ? '立ち絵'
+        : BADGES[p.eyecatch.badge].name + (p.eyecatch.silhouette ? '(シルエット)' : '');
+    return `<tr>
+      <td>${p.no}</td><td>${esc(p.when)}</td><td>${esc(p.kind)}</td>
+      <td><code>${esc(p.flag)}</code></td><td>${esc(ecLabel)}</td>
+    </tr>`;
+  }).join('');
+
+  // ---- 投稿プレビュー ----
+  let ngTotal = 0;
+  document.getElementById('posts').innerHTML = POSTS.map((p) => {
+    const { bodyLen, totalLen, hits } = analyze(p);
+    ngTotal += hits.length;
+
+    const lenChip = bodyLen <= 140
+      ? `<span class="chip ok">本文 ${bodyLen} 字 / 140 字以内</span>`
+      : `<span class="chip ng">本文 ${bodyLen} 字 / 140 字を超過</span>`;
+    const totalChip = `<span class="chip">タグ込み ${totalLen} 字</span>`;
+    const bannedChip = hits.length === 0
+      ? `<span class="chip ok">禁止語なし</span>`
+      : `<span class="chip ng">禁止語: ${hits.join('、')}</span>`;
+    const imgChip = `<span class="chip ok">アイキャッチあり</span>`;
+
+    const text = esc(p.body) + '\n\n' + `<span class="x-tag">${esc(p.tag)}</span>`;
+
+    return `<article class="post">
+      <div class="post-head">
+        <span class="post-no">${p.no}</span>
+        <span class="post-kind">${esc(p.kind)}</span>
+        <span class="post-when">${esc(p.when)}</span>
+        <span class="flag-state">Remote Config: ${esc(p.flag)}</span>
+      </div>
+      <div class="post-body-grid">
+        <div class="x-card">
+          <div class="x-head">
+            <div class="x-avatar">
+              <img src="../../client/assets/image/cavivara_01.png" alt=""
+                   onerror="this.style.display='none'">
+            </div>
+            <div>
+              <div class="x-name">カヴィヴァラ</div>
+              <div class="x-handle">@&lt;アカウント未定&gt;</div>
+            </div>
+          </div>
+          <div class="x-text">${text}</div>
+          <div class="x-media">${eyecatchHtml(p.eyecatch)}</div>
+          <div class="x-meta">${esc(p.when)}</div>
+        </div>
+        <div class="eyecatch-wrap">
+          <div class="eyecatch-label">
+            <span>アイキャッチ画像 (入稿用 1200 × 675)</span>
+            <span>${p.eyecatch.type === 'portrait' ? '立ち絵 + 文字' : 'バッジ + 文字'}</span>
+          </div>
+          ${eyecatchHtml(p.eyecatch)}
+          <div class="metrics">${lenChip}${totalChip}${bannedChip}${imgChip}</div>
+          <div class="alt-text"><b>代替テキスト:</b> ${esc(p.alt)}</div>
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+
+  // ---- バッジ見本 ----
+  document.getElementById('gallery').innerHTML = Object.entries(BADGES).map(([k, b]) => `
+    <div class="badge-item">
+      ${badgeHtml(k)}
+      <div class="name">${esc(b.name)}</div>
+      <div class="desc">${esc(b.desc)}</div>
+      <div class="hex">${b.colors.join(' → ')}<br>Icons.${b.glyphNote}</div>
+    </div>
+  `).join('');
+
+  // ---- サマリー ----
+  document.getElementById('summary').textContent =
+    ngTotal === 0
+      ? `全 ${POSTS.length} 投稿 / 禁止語の検出なし`
+      : `全 ${POSTS.length} 投稿 / 禁止語 ${ngTotal} 件を検出`;
+
+  // ---- 操作 ----
+  const body = document.body;
+  document.getElementById('toggle-actual').addEventListener('change', (e) => {
+    body.classList.toggle('actual-size', e.target.checked);
+  });
+  document.getElementById('toggle-overlay').addEventListener('change', (e) => {
+    document.querySelectorAll('.eyecatch').forEach((el) => {
+      el.style.setProperty('--overlay-display', e.target.checked ? 'block' : 'none');
+    });
+    const id = 'overlay-style';
+    document.getElementById(id)?.remove();
+    if (!e.target.checked) {
+      const s = document.createElement('style');
+      s.id = id;
+      s.textContent = '.eyecatch::after { display: none; }';
+      document.head.appendChild(s);
+    }
+  });
+  document.getElementById('toggle-card').addEventListener('change', (e) => {
+    const id = 'card-style';
+    document.getElementById(id)?.remove();
+    if (!e.target.checked) {
+      const s = document.createElement('style');
+      s.id = id;
+      s.textContent = '.x-card { display: none; } .post-body-grid { grid-template-columns: 1fr; }';
+      document.head.appendChild(s);
+    }
+  });
+</script>
+
+</body>
+</html>
