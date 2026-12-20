@@ -1,5 +1,8 @@
+import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:house_worker/data/model/ai_response.dart';
 import 'package:house_worker/data/model/chat_mode.dart';
+import 'package:house_worker/data/model/send_message_exception.dart';
 import 'package:house_worker/data/service/ai_chat_service.dart';
 import 'package:house_worker/data/service/cavivara_knowledge_service.dart';
 import 'package:house_worker/data/service/error_report_service.dart';
@@ -8,6 +11,37 @@ import 'package:mocktail/mocktail.dart';
 class MockErrorReportService extends Mock implements ErrorReportService {}
 
 class MockCavivaraKnowledgeBase extends Mock implements CavivaraKnowledgeBase {}
+
+/// モデルからのテキストのチャンクを表す応答を作る。
+GenerateContentResponse _textChunk(String text) => GenerateContentResponse(
+  [
+    Candidate(
+      Content.model([TextPart(text)]),
+      null,
+      null,
+      null,
+      null,
+    ),
+  ],
+  null,
+);
+
+/// モデルからの関数呼び出しの要求を表す応答を作る。
+GenerateContentResponse _functionCallChunk(
+  String name,
+  Map<String, Object?> args,
+) => GenerateContentResponse(
+  [
+    Candidate(
+      Content.model([FunctionCall(name, args)]),
+      null,
+      null,
+      null,
+      null,
+    ),
+  ],
+  null,
+);
 
 void main() {
   group('AiChatService', () {
@@ -106,6 +140,130 @@ void main() {
       test('contentフィールドがない場合は元のテキストを返すこと', () {
         const json = '{"message": "テスト"}';
         expect(service.extractContentFromJson(json), equals(json));
+      });
+    });
+
+    group('startMessageProcessing - 表示できる内容が返らない場合', () {
+      const message = 'こんにちは';
+      const functionName = 'getPlectrumSocietyKnowledge';
+
+      /// 送出された返答と、送出されたエラーを集めて返す。
+      ///
+      /// エラーが送出された後もストリームの最後まで受け取れるよう、エラーは
+      /// [Stream.handleError] で捕まえて記録する。
+      Future<(List<AiResponse>, List<Object>)> collect(
+        Stream<AiResponse> stream,
+      ) async {
+        final responses = <AiResponse>[];
+        final errors = <Object>[];
+
+        await stream.handleError(errors.add).forEach(responses.add);
+
+        return (responses, errors);
+      }
+
+      test('応答が1チャンクも返らない場合、エラーが1回だけ送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            const Stream.empty();
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+      });
+
+      test('雑談マスターモードで返答テキストが空の場合、エラーが送出されること', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([_textChunk('{"content": ""}')]);
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+      });
+
+      test(
+        '関数呼び出しの前にテキストを送出済みの場合、その後の応答が空でもエラーにならないこと',
+        () async {
+          when(
+            () => mockKnowledgeBase.execute(
+              functionName: any(named: 'functionName'),
+              arguments: any(named: 'arguments'),
+            ),
+          ).thenAnswer((_) async => {'found': true});
+
+          var sendCount = 0;
+          Stream<GenerateContentResponse> sendContentToModel(Content _) {
+            sendCount++;
+            if (sendCount == 1) {
+              return Stream.fromIterable([
+                _textChunk('調べますねヴィヴァ！'),
+                _functionCallChunk(functionName, {'topic': '演奏会'}),
+              ]);
+            }
+
+            // 関数の実行結果を返した後、モデルが何も返さない状況を再現する
+            return const Stream.empty();
+          }
+
+          final (responses, errors) = await collect(
+            service.startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            ),
+          );
+
+          expect(responses.map((r) => r.content), equals(['調べますねヴィヴァ！']));
+          expect(errors, isEmpty);
+        },
+      );
+
+      test('関数呼び出しの前にテキストがなく、その後の応答も空の場合はエラーが送出されること', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content _) {
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return const Stream.empty();
+        }
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.plectrumSocietyMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionUncategorized>());
       });
     });
 
