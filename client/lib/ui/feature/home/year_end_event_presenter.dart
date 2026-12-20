@@ -92,6 +92,23 @@ Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async {
   return obtainableBadges;
 }
 
+/// アプリ内の案内に表示する、これから獲得できるバッジ。
+///
+/// 案内の公開が有効化されていない場合は、開催中であっても空を返す。開催を制御
+/// するフラグとは別のフラグで制御することで、バッジの付与を始めてから案内を
+/// 出すまでの間を運用で調整できるようにしている。
+///
+/// ドロワーの印も業績画面の案内も、このプロバイダーが空かどうかだけで表示を
+/// 決める。表示可否の判断が 1 箇所に集まり、片方だけ出てしまう事態を避けられる。
+@riverpod
+Future<List<AppBadge>> yearEndEventGuideBadges(Ref ref) async {
+  if (!ref.watch(enableYearEndEventGuide2026To2027Provider)) {
+    return const [];
+  }
+
+  return ref.watch(obtainableYearEndEventBadgesProvider.future);
+}
+
 /// 獲得した年末年始イベントのバッジのうち、まだ祝福を表示していないもの。
 ///
 /// 1 回の会話で 2 つのバッジを獲得することがあるため、獲得順の待ち行列として保持し、

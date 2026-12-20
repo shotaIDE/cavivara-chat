@@ -15,11 +15,15 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 ProviderContainer createContainer({
   bool enableYearEnd = false,
   bool enableNewYear = false,
+  bool enableGuide = false,
 }) {
   return ProviderContainer(
     overrides: [
       enableYearEndEvent2026Provider.overrideWith((_) => enableYearEnd),
       enableNewYearEvent2027Provider.overrideWith((_) => enableNewYear),
+      enableYearEndEventGuide2026To2027Provider.overrideWith(
+        (_) => enableGuide,
+      ),
     ],
   );
 }
@@ -401,6 +405,42 @@ void main() {
       expect(
         await container.read(obtainableYearEndEventBadgesProvider.future),
         isEmpty,
+      );
+    });
+  });
+
+  group('yearEndEventGuideBadges', () {
+    // 機能を有効にするまで一般ユーザーに案内が出ないことを保証する回帰テスト。
+    test('案内の公開が無効なら、開催中でも空を返すこと', () async {
+      final container = createContainer(enableYearEnd: true);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(yearEndEventGuideBadgesProvider.future),
+        isEmpty,
+      );
+    });
+
+    test('案内の公開が有効でも、開催していなければ空を返すこと', () async {
+      final container = createContainer(enableGuide: true);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(yearEndEventGuideBadgesProvider.future),
+        isEmpty,
+      );
+    });
+
+    test('開催中かつ案内の公開が有効なら、獲得できるバッジを返すこと', () async {
+      final container = createContainer(
+        enableYearEnd: true,
+        enableGuide: true,
+      );
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(yearEndEventGuideBadgesProvider.future),
+        <AppBadge>[AppBadge.yearEnd2026],
       );
     });
   });

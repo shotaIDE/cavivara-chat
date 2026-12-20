@@ -152,6 +152,27 @@ bool enableNewYearEvent2027(Ref ref) {
   }
 }
 
+/// 年末年始イベントの案内をアプリ内に表示するか否か
+///
+/// デフォルト値は false。開催を制御するフラグとは独立させ、バッジの付与を
+/// 始めてから案内を出すまでの間を運用で調整できるようにする。案内の文言や
+/// 見た目を確かめてから公開したい場合にも、開催そのものを止めずに済む。
+///
+/// 扱いは [enableYearEndEvent2026] と同じく、取得できない場合は表示しない側に
+/// フォールバックする。
+@riverpod
+bool enableYearEndEventGuide2026To2027(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableYearEndEventGuide2026To2027.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config から年末年始イベントの案内の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
 /// Remote Config の現在の状態
 ///
 /// デバッグ画面で、アプリが実際に参照している値とその取得元を確認するために使う。

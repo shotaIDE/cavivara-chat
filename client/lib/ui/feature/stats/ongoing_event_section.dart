@@ -11,9 +11,9 @@ import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 /// X での告知を見ていないユーザーにも、アプリを普通に使っているだけで開催に
 /// 気づけるようにするための導線である。
 ///
-/// 開催していない場合と、これから獲得できるバッジが残っていない場合は何も
-/// 表示しない。期間が終われば消えるため、取り逃したユーザーに獲得できなかった
-/// バッジを見せ続けることはない。
+/// 案内の公開が有効化されていない場合、開催していない場合、これから獲得できる
+/// バッジが残っていない場合は、いずれも何も表示しない。期間が終われば消えるため、
+/// 取り逃したユーザーに獲得できなかったバッジを見せ続けることはない。
 class OngoingEventSection extends ConsumerWidget {
   const OngoingEventSection({required this.onTalk, super.key});
 
@@ -25,8 +25,7 @@ class OngoingEventSection extends ConsumerWidget {
     // 取得に失敗した場合は案内を出さない。業績画面の他の内容まで巻き添えで
     // 表示できなくなることを避ける。
     final obtainableBadges =
-        ref.watch(obtainableYearEndEventBadgesProvider).value ??
-        const <AppBadge>[];
+        ref.watch(yearEndEventGuideBadgesProvider).value ?? const <AppBadge>[];
     if (obtainableBadges.isEmpty) {
       return const SizedBox.shrink();
     }

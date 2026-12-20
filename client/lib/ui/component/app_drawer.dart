@@ -34,10 +34,10 @@ class AppDrawer extends ConsumerWidget {
         .value
         ?.currentTitle;
 
-    // 開催中で、かつこれから獲得できるバッジが残っている場合のみ印を出す
+    // 案内の公開が有効化されており、かつこれから獲得できるバッジが残っている
+    // 場合のみ印を出す
     final hasOngoingEvent =
-        ref.watch(obtainableYearEndEventBadgesProvider).value?.isNotEmpty ??
-        false;
+        ref.watch(yearEndEventGuideBadgesProvider).value?.isNotEmpty ?? false;
 
     return Drawer(
       child: SafeArea(

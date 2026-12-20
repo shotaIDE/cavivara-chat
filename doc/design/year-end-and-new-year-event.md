@@ -77,7 +77,8 @@
 | `currentYearEndEventPhase` | `null` を返す |
 | `YearEndEventPresenter.tryAwardOnMessageSent` | 冒頭で早期リターンし、バッジにも VP にも書き込まない |
 | `YearEndEventBadgeQueue` | 書き込む経路が付与処理しかないため、空のまま |
-| `obtainableYearEndEventBadges` | 開催期間を `null` と判定するため空を返す。ドロワーの印も業績画面の案内も表示されない |
+| `obtainableYearEndEventBadges` | 開催期間を `null` と判定するため空を返す |
+| `yearEndEventGuideBadges` | 案内の公開フラグも既定で `false` のため空を返す。ドロワーの印も業績画面の案内も表示されない |
 | `dailyLoginBonusVP` | 従来の付与量 (1VP) を返す |
 | `ChatMessages.sendMessage` からの呼び出し | 上記により実質的に何もしない。`unawaited` のため送信処理も遅延しない |
 | 会話画面のダイアログ監視 | 状態が空リストのままのため、ダイアログは表示されない |
@@ -224,6 +225,7 @@ enum RemoteConfigParameterKey {
   // ...
   enableYearEndEvent2026,
   enableNewYearEvent2027,
+  enableYearEndEventGuide2026To2027,
 }
 ```
 
@@ -245,6 +247,13 @@ bool enableYearEndEvent2026(Ref ref) { /* ... */ }
 /// 年末年始イベントの年明けの期間を開催中か否か
 @riverpod
 bool enableNewYearEvent2027(Ref ref) { /* ... */ }
+
+/// 年末年始イベントの案内をアプリ内に表示するか否か
+///
+/// 開催を制御するフラグとは独立させ、バッジの付与を始めてから案内を出すまでの
+/// 間を運用で調整できるようにする。
+@riverpod
+bool enableYearEndEventGuide2026To2027(Ref ref) { /* ... */ }
 ```
 
 ### 5. 開催中の期間を解決するプロバイダー (新規)
@@ -416,7 +425,7 @@ const factory HeadsUpNotificationState.dailyLoginBonus({
 
 **配置**: `client/lib/ui/feature/home/year_end_event_presenter.dart`
 
-いま獲得できるバッジを返すプロバイダーを追加する。導線の表示可否はすべてこのプロバイダーが空かどうかで決まるため、開催判定と「何を見せてよいか」の判断が 1 箇所に集まる。
+いま獲得できるバッジを返すプロバイダーと、それを案内に出してよいかを判断するプロバイダーを追加する。導線の表示可否はすべて後者が空かどうかで決まるため、「何を見せてよいか」の判断が 1 箇所に集まり、ドロワーの印だけが出るといった食い違いが起きない。
 
 ```dart
 /// 開催中の期間に、これから獲得できる年末年始イベントのバッジ。
@@ -426,7 +435,21 @@ const factory HeadsUpNotificationState.dailyLoginBonus({
 /// 取り逃しを突きつけることになるためである。
 @riverpod
 Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async { /* ... */ }
+
+/// アプリ内の案内に表示する、これから獲得できるバッジ。
+///
+/// 案内の公開が有効化されていない場合は、開催中であっても空を返す。
+@riverpod
+Future<List<AppBadge>> yearEndEventGuideBadges(Ref ref) async {
+  if (!ref.watch(enableYearEndEventGuide2026To2027Provider)) {
+    return const [];
+  }
+
+  return ref.watch(obtainableYearEndEventBadgesProvider.future);
+}
 ```
+
+案内の公開をイベントの開催と分けているのは、バッジの付与を始めてから案内を出すまでの間を運用で調整できるようにするためである。文言や見た目を確かめてから公開したい場合に、開催そのものを止める必要がない。
 
 **配置**: `client/lib/ui/feature/stats/ongoing_event_section.dart` (新規)
 
@@ -463,6 +486,7 @@ Remote Config のフラグはデバッグ画面の一覧で現在値を確認で
 | `currentYearEndEventPhase`   | `test/ui/feature/home/year_end_event_presenter_test.dart`    | 両方 false なら null / 年の瀬のみ true / 年明けのみ true / 両方 true なら年明け                                                  |
 | `YearEndEventPresenter`      | 同上                                                         | 期間外は付与しない / 各期間の初回は付与する / 2 回目は付与しない / 片方のみでは相棒バッジが付かない / 2 つ目の獲得で相棒バッジも付与される / 相棒バッジは重複付与されない / VP が正しく加算される / デバッグ用の付与は期間外でも動く |
 | `obtainableYearEndEventBadges` | 同上                                                       | 期間外は空 / 獲得済みは返さない / 相棒バッジはもう一方の期間を獲得済みのときだけ返す / すべて獲得済みなら空                       |
+| `yearEndEventGuideBadges`    | 同上                                                         | 案内の公開が無効なら開催中でも空 / 公開が有効でも開催していなければ空 / 両方満たせば返す                                         |
 | `YearEndEventBadgeQueue`     | 同上                                                         | 先頭から 1 件ずつ取り除ける / 空でも例外にならない                                                                                |
 | `dailyLoginBonusVP`          | `test/ui/feature/home/home_presenter_test.dart` (既存に追加) | 期間中は 2VP / 期間外は 1VP                                                                                                       |
 | `AwardDailyLoginBonus`       | 同上                                                         | 期間中は 2VP と年越しボーナスの通知 / 期間外は 1VP と通常の通知                                                                   |
@@ -505,8 +529,11 @@ Remote Config のフラグはデバッグ画面の一覧で現在値を確認で
 | 操作 | 実施日 | 理由 |
 | --- | --- | --- |
 | 年の瀬を `true` | 開始の前日まで | 早く有効化されてもユーザーは損をしない |
+| 案内を `true` | 年の瀬の開始の前日まで | 開催と同時に案内が出る状態にする。文言を確かめてから公開したい場合は後ろ倒しにしてよい |
 | 年の瀬を `false` / 年明けを `true` | **1/1 以降** | 前日に行うと年の瀬のバッジを獲得できなくなる |
-| 年明けを `false` | 終了の翌日以降 | 早く無効化すると獲得できる期間が削られる |
+| 年明けを `false` / 案内を `false` | 終了の翌日以降 | 早く無効化すると獲得できる期間が削られる |
+
+案内のフラグは開催のフラグと独立しているため、案内だけを先に止める、開催だけを先に始める、といった運用もできる。
 
 ### 年の瀬の期間を開催できなかった場合
 
