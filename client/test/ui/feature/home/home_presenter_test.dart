@@ -366,6 +366,33 @@ void main() {
         expect(messages[1].sender, equals(const ChatMessageSender.app()));
       });
 
+      test('表示できる回答が返らなかった場合、考えすぎた旨のメッセージが表示されること', () async {
+        const messageText = '長く考えさせる質問';
+
+        when(
+          () => mockAiChatService.sendMessageStream(
+            messageText,
+            systemPrompt: any<String>(named: 'systemPrompt'),
+            mode: any(named: 'mode'),
+            conversationHistory: any<List<ChatMessage>?>(
+              named: 'conversationHistory',
+            ),
+          ),
+        ).thenAnswer(
+          (_) => Stream.error(const SendMessageException.noAnswer()),
+        );
+
+        final notifier = container.read(chatMessagesProvider.notifier);
+        await notifier.sendMessage(messageText);
+
+        final messages = container.read(chatMessagesProvider);
+
+        expect(messages, hasLength(2));
+        expect(messages[1].content, contains('考えすぎて'));
+        expect(messages[1].content, isNot(contains('原因不明のエラー')));
+        expect(messages[1].sender, equals(const ChatMessageSender.app()));
+      });
+
       test('ストリーミングレスポンスが部分的に更新されること', () async {
         const messageText = 'ストリーミングテスト';
 
