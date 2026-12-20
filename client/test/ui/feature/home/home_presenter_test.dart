@@ -431,6 +431,37 @@ void main() {
         expect(messages[1].content, equals('AI からの返信'));
         expect(messages[1].sender, equals(const ChatMessageSender.ai()));
       });
+
+      test('返答テキストの破棄を指示された場合、それまでの内容が残らないこと', () async {
+        const messageText = '結社の演奏会はいつですか';
+
+        // 関数呼び出しの前に前置きが届き、破棄を指示されるケースを再現する
+        when(
+          () => mockAiChatService.sendMessageStream(
+            messageText,
+            systemPrompt: any<String>(named: 'systemPrompt'),
+            mode: any(named: 'mode'),
+            conversationHistory: any<List<ChatMessage>?>(
+              named: 'conversationHistory',
+            ),
+          ),
+        ).thenAnswer(
+          (_) => Stream.fromIterable([
+            const AiResponse(content: '調べますねヴィヴァ！'),
+            const AiResponse(content: '', discardsPreviousContent: true),
+            const AiResponse(content: '演奏会は'),
+            const AiResponse(content: '12月ヴィヴァ'),
+          ]),
+        );
+
+        final notifier = container.read(chatMessagesProvider.notifier);
+        await notifier.sendMessage(messageText);
+
+        final messages = container.read(chatMessagesProvider);
+
+        expect(messages, hasLength(2));
+        expect(messages[1].content, equals('演奏会は12月ヴィヴァ'));
+      });
     });
 
     group('clearMessages', () {
