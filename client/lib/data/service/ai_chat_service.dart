@@ -391,6 +391,18 @@ class AiChatService {
 
         // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
         final extractedContent = extractContentFromJson(fullJsonText);
+        if (extractedContent == null) {
+          // 素のJSONを表示してもユーザーには意味を成さないため、エラーとして
+          // 扱い、アプリが用意した文言を表示させる
+          controller.addError(
+            SendMessageException.uncategorized(
+              message: 'Failed to extract content from response: $e',
+            ),
+          );
+
+          return true;
+        }
+
         if (extractedContent.trim().isEmpty) {
           return false;
         }
@@ -491,29 +503,95 @@ class AiChatService {
   /// 不完全なJSONテキストからcontentフィールドの値を抽出する
   ///
   /// AIがResponse Schemaに従わない形式で返した場合や、
-  /// JSONが途中で切れている場合のフォールバック処理
+  /// JSONが途中で切れている場合のフォールバック処理。
+  /// 抽出できなかった場合は `null` を返す。
   @visibleForTesting
-  String extractContentFromJson(String jsonText) {
-    // "content": "..." の形式でcontentフィールドを抽出
-    // JSON文字列内のエスケープ文字を考慮
+  String? extractContentFromJson(String jsonText) {
+    // "content": "..." の形式でcontentフィールドを抽出する。
+    // 出力トークンの上限に達した場合は値の文字列が閉じられないまま途切れるため、
+    // 閉じ引用符がない場合はテキストの末尾までを値として扱う。
+    // 末尾が円記号で途切れている場合は、エスケープの対象となる文字がないため、
+    // その円記号を読み飛ばす。
     final contentMatch = RegExp(
-      r'"content"\s*:\s*"((?:[^"\\]|\\.)*)"',
+      r'"content"\s*:\s*"((?:[^"\\]|\\.)*)\\?(?:"|$)',
       dotAll: true,
     ).firstMatch(jsonText);
 
-    if (contentMatch != null) {
-      final extractedContent = contentMatch.group(1) ?? jsonText;
-      // JSON文字列のエスケープをデコード
-      return extractedContent
-          .replaceAll(r'\n', '\n')
-          .replaceAll(r'\t', '\t')
-          .replaceAll(r'\"', '"')
-          .replaceAll(r'\\', '\\');
+    final extractedContent = contentMatch?.group(1);
+    if (extractedContent == null || extractedContent.isEmpty) {
+      _logger.fine('contentフィールドの抽出に失敗しました');
+      return null;
     }
 
-    // 正規表現でも抽出できなかった場合は元のテキストを使用
-    _logger.fine('contentフィールドの抽出に失敗しました');
-    return jsonText;
+    // 不完全なエスケープだけが残っていた場合（例: `\u304` で途切れた場合）、
+    // 読み飛ばした結果が空文字になる。空文字を返すと呼び出し元のエラー処理を
+    // 通らず、空の吹き出しが残るため、抽出できなかったものとして扱う。
+    final decodedContent = _removeTrailingLoneSurrogate(
+      _decodeJsonStringEscapes(extractedContent),
+    );
+    if (decodedContent.isEmpty) {
+      _logger.fine('contentフィールドのデコード結果が空になりました');
+      return null;
+    }
+
+    return decodedContent;
+  }
+
+  /// 末尾に残った対のないサロゲートを取り除く
+  ///
+  /// 絵文字などはサロゲートペア（例: `\ud83d\ude00`）で表されるため、出力
+  /// トークンの上限に達してペアの途中で途切れると、上位サロゲートだけが残る。
+  /// そのままでは不正なUTF-16となり、文字化けして表示されてしまう。
+  String _removeTrailingLoneSurrogate(String value) {
+    if (value.isEmpty) {
+      return value;
+    }
+
+    final lastCodeUnit = value.codeUnitAt(value.length - 1);
+    const highSurrogateStart = 0xD800;
+    const highSurrogateEnd = 0xDBFF;
+    if (lastCodeUnit < highSurrogateStart || lastCodeUnit > highSurrogateEnd) {
+      return value;
+    }
+
+    return value.substring(0, value.length - 1);
+  }
+
+  /// JSON文字列のエスケープをデコードする
+  ///
+  /// エスケープを種類ごとに順番に置き換えると、エスケープされた円記号に続く
+  /// 文字（例: `\\n`）を誤って変換してしまう。これを避けるため、円記号から
+  /// 始まるエスケープを先頭から1回の走査でまとめて置き換える。
+  ///
+  /// 出力トークンの上限に達すると `\\u304` のようにユニコードエスケープの途中で
+  /// 途切れることがある。16進数が4桁そろっていないものを数値に変換しようとすると
+  /// 例外になり、抽出できていた回答まで失われるため、末尾の不完全なエスケープは
+  /// まとめて読み飛ばす。
+  String _decodeJsonStringEscapes(String value) {
+    return value.replaceAllMapped(
+      RegExp(r'\\(u[0-9a-fA-F]{4}|u[0-9a-fA-F]{0,3}$|.)', dotAll: true),
+      (match) {
+        final escape = match.group(1)!;
+        if (escape.startsWith('u')) {
+          // 16進数が4桁そろっていない場合は、途中で途切れたエスケープとして捨てる
+          if (escape.length != 5) {
+            return '';
+          }
+
+          return String.fromCharCode(int.parse(escape.substring(1), radix: 16));
+        }
+
+        return switch (escape) {
+          'n' => '\n',
+          't' => '\t',
+          'r' => '\r',
+          'b' => '\b',
+          'f' => '\f',
+          // 引用符・円記号・スラッシュは、円記号を取り除いた文字そのものになる
+          _ => escape,
+        };
+      },
+    );
   }
 
   /// ChatMessageのリストをFirebase AI用のContentリストに変換
