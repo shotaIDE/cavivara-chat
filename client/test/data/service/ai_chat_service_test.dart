@@ -176,7 +176,7 @@ void main() {
 
         expect(responses, isEmpty);
         expect(errors, hasLength(1));
-        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
 
       test('雑談マスターモードで返答テキストが空の場合、エラーが送出されること', () async {
@@ -193,7 +193,7 @@ void main() {
 
         expect(responses, isEmpty);
         expect(errors, hasLength(1));
-        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
 
       test(
@@ -263,7 +263,7 @@ void main() {
 
         expect(responses, isEmpty);
         expect(errors, hasLength(1));
-        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+        expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
     });
 

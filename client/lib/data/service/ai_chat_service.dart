@@ -252,11 +252,7 @@ class AiChatService {
       if (!hasEmittedResponse) {
         _logger.warning('AIからの応答に表示できる内容が含まれていません');
 
-        controller.addError(
-          const SendMessageException.uncategorized(
-            message: '回答に表示できる内容が含まれていませんでした。',
-          ),
-        );
+        controller.addError(const SendMessageException.noAnswer());
       }
 
       await controller.close();

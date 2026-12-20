@@ -146,6 +146,19 @@ class ChatMessages extends _$ChatMessages {
             ),
           );
 
+        case SendMessageExceptionNoAnswer():
+          // 回答が返らない主な原因は、考えている段階で出力の上限に達すること
+          // である。カヴィヴァラさんが考えすぎた結果として伝える。
+          updateAiMessage(
+            (message) => message.copyWith(
+              content:
+                  'カヴィヴァラさんが考えすぎて、頭から湯気が出てしまったようです。少し間をおいて、もう一度話しかけてみてください。',
+              sender: const ChatMessageSender.app(),
+              timestamp: DateTime.now(),
+              isStreaming: false,
+            ),
+          );
+
         case SendMessageExceptionUncategorized(message: final errorMessage):
           // 一般公開アプリのリリースビルドでは、内部的なエラー詳細をユーザーに見せない
           const baseMessage = '原因不明のエラーが発生しました。カヴィヴァラさんが疲れているのかもしれません';
