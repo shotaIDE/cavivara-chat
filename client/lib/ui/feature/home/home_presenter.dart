@@ -108,6 +108,21 @@ class ChatMessages extends _$ChatMessages {
       );
 
       await for (final aiResponse in responseStream) {
+        // 関数呼び出しの前に届いた前置きは、最終的な回答とは別のテキストのため、
+        // 破棄して回答の生成中の表示に戻す
+        if (aiResponse.discardsPreviousContent) {
+          buffer = '';
+
+          updateAiMessage(
+            (message) => message.copyWith(
+              content: '',
+              timestamp: DateTime.now(),
+            ),
+          );
+
+          continue;
+        }
+
         final chunk = aiResponse.content;
         if (chunk.isEmpty) {
           continue;

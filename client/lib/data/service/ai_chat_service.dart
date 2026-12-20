@@ -275,6 +275,10 @@ class AiChatService {
       // まとめて実行する。
       final functionCalls = <FunctionCall>[];
 
+      // 前置きのテキストを送出済みかどうか。関数呼び出しを検出した時点で、
+      // 送出済みの前置きを破棄させるために使う。
+      var hasEmittedText = false;
+
       await for (final chunk in responseStream) {
         functionCalls.addAll(chunk.functionCalls);
 
@@ -303,12 +307,23 @@ class AiChatService {
             // Function Calling使用時はレスポンススキーマを使えないため、
             // プレーンテキストのままチャンクごとに送出する
             controller.add(AiResponse(content: text));
+            hasEmittedText = true;
           case ChatMode.chitChatMaster:
             jsonBuffer.write(text);
         }
       }
 
       if (functionCalls.isNotEmpty) {
+        // 関数呼び出しは、テキストとは別のチャンクで後から届くことがある。
+        // その場合は前置きを送出済みのため、破棄させてから関数の実行に進む。
+        if (hasEmittedText) {
+          _logger.info('関数呼び出しの前に受信した前置きのテキストを破棄します');
+
+          controller.add(
+            const AiResponse(content: '', discardsPreviousContent: true),
+          );
+        }
+
         await _handleFunctionCalls(
           chatSession: chatSession,
           functionCalls: functionCalls,
