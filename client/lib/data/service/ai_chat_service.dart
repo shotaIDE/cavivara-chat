@@ -15,6 +15,14 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'ai_chat_service.g.dart';
 
+/// モデルへ内容を送り、応答のストリームを受け取る関数。
+///
+/// [ChatSession] は差し替えられない型のため、応答の処理はセッションそのものでは
+/// なくこの関数を介してモデルとやり取りする。これにより、モデルとの通信なしに
+/// 応答の処理を検証できる。
+typedef SendContentToModel =
+    Stream<GenerateContentResponse> Function(Content content);
+
 @riverpod
 AiChatService aiChatService(Ref ref) {
   return AiChatService(
@@ -178,8 +186,8 @@ class AiChatService {
         conversationHistory: conversationHistory,
       );
 
-      return _startMessageProcessing(
-        chatSession: chatSession,
+      return startMessageProcessing(
+        sendContentToModel: chatSession.sendMessageStream,
         message: message,
         mode: mode,
       );
@@ -217,20 +225,22 @@ class AiChatService {
   }
 
   /// メッセージ処理を開始する
-  Stream<AiResponse> _startMessageProcessing({
-    required ChatSession chatSession,
+  ///
+  /// モデルとのやり取りを伴わずに応答の処理だけを検証できるよう、モデルへの
+  /// 送信を [SendContentToModel] として受け取る。
+  @visibleForTesting
+  Stream<AiResponse> startMessageProcessing({
+    required SendContentToModel sendContentToModel,
     required String message,
     required ChatMode mode,
   }) {
     final controller = StreamController<AiResponse>();
 
     unawaited(() async {
-      final responseStream = chatSession.sendMessageStream(
-        Content.text(message),
-      );
+      final responseStream = sendContentToModel(Content.text(message));
 
       await _processResponseStream(
-        chatSession: chatSession,
+        sendContentToModel: sendContentToModel,
         responseStream: responseStream,
         controller: controller,
         mode: mode,
@@ -243,7 +253,7 @@ class AiChatService {
   }
 
   Future<void> _processResponseStream({
-    required ChatSession chatSession,
+    required SendContentToModel sendContentToModel,
     required Stream<GenerateContentResponse> responseStream,
     required StreamController<AiResponse> controller,
     required ChatMode mode,
@@ -325,7 +335,7 @@ class AiChatService {
         }
 
         await _handleFunctionCalls(
-          chatSession: chatSession,
+          sendContentToModel: sendContentToModel,
           functionCalls: functionCalls,
           controller: controller,
           mode: mode,
@@ -389,7 +399,7 @@ class AiChatService {
   /// 関数の結果は 1 通のメッセージにまとめて送信する。1 件ずつ送信すると、
   /// モデルが未回答の関数呼び出しに対する応答を待たずに回答を生成してしまう。
   Future<void> _handleFunctionCalls({
-    required ChatSession chatSession,
+    required SendContentToModel sendContentToModel,
     required List<FunctionCall> functionCalls,
     required StreamController<AiResponse> controller,
     required ChatMode mode,
@@ -411,8 +421,8 @@ class AiChatService {
     }
 
     await _processResponseStream(
-      chatSession: chatSession,
-      responseStream: chatSession.sendMessageStream(
+      sendContentToModel: sendContentToModel,
+      responseStream: sendContentToModel(
         Content.functionResponses(functionResponses),
       ),
       controller: controller,

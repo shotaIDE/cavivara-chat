@@ -1,3 +1,4 @@
+import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/chat_mode.dart';
 import 'package:house_worker/data/service/ai_chat_service.dart';
@@ -8,6 +9,37 @@ import 'package:mocktail/mocktail.dart';
 class MockErrorReportService extends Mock implements ErrorReportService {}
 
 class MockCavivaraKnowledgeBase extends Mock implements CavivaraKnowledgeBase {}
+
+/// モデルからのテキストのチャンクを表す応答を作る。
+GenerateContentResponse _textChunk(String text) => GenerateContentResponse(
+  [
+    Candidate(
+      Content.model([TextPart(text)]),
+      null,
+      null,
+      null,
+      null,
+    ),
+  ],
+  null,
+);
+
+/// モデルからの関数呼び出しの要求を表す応答を作る。
+GenerateContentResponse _functionCallChunk(
+  String name,
+  Map<String, Object?> args,
+) => GenerateContentResponse(
+  [
+    Candidate(
+      Content.model([FunctionCall(name, args)]),
+      null,
+      null,
+      null,
+      null,
+    ),
+  ],
+  null,
+);
 
 void main() {
   group('AiChatService', () {
@@ -106,6 +138,116 @@ void main() {
       test('contentフィールドがない場合は元のテキストを返すこと', () {
         const json = '{"message": "テスト"}';
         expect(service.extractContentFromJson(json), equals(json));
+      });
+    });
+
+    group('startMessageProcessing - 結社マスターモード', () {
+      const message = '演奏会はいつですか';
+      const functionName = 'getPlectrumSocietyKnowledge';
+
+      test(
+        'テキストの後に関数呼び出しが届いた場合、前置きを破棄する指示が送出されること',
+        () async {
+          when(
+            () => mockKnowledgeBase.execute(
+              functionName: any(named: 'functionName'),
+              arguments: any(named: 'arguments'),
+            ),
+          ).thenAnswer((_) async => {'found': true});
+
+          // 1回目は前置きのテキストを返し、別のチャンクで関数呼び出しを要求する。
+          // 2回目（関数の実行結果を返した後）に最終的な回答を返す。
+          var sendCount = 0;
+          Stream<GenerateContentResponse> sendContentToModel(Content _) {
+            sendCount++;
+            if (sendCount == 1) {
+              return Stream.fromIterable([
+                _textChunk('調べますねヴィヴァ！'),
+                _functionCallChunk(functionName, {'topic': '演奏会'}),
+              ]);
+            }
+
+            return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+          }
+
+          final responses = await service
+              .startMessageProcessing(
+                sendContentToModel: sendContentToModel,
+                message: message,
+                mode: ChatMode.plectrumSocietyMaster,
+              )
+              .toList();
+
+          expect(
+            responses
+                .map((r) => (r.content, r.discardsPreviousContent))
+                .toList(),
+            equals([
+              ('調べますねヴィヴァ！', false),
+              ('', true),
+              ('演奏会は12月ヴィヴァ', false),
+            ]),
+          );
+        },
+      );
+
+      test('関数呼び出しがない場合は破棄する指示が送出されないこと', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([
+              _textChunk('演奏会は'),
+              _textChunk('12月ヴィヴァ'),
+            ]);
+
+        final responses = await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        expect(
+          responses.map((r) => r.content).toList(),
+          equals(['演奏会は', '12月ヴィヴァ']),
+        );
+        expect(
+          responses.every((r) => !r.discardsPreviousContent),
+          isTrue,
+        );
+      });
+
+      test('関数呼び出しのみでテキストが先行しない場合は破棄する指示が送出されないこと', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content _) {
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+        }
+
+        final responses = await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        expect(
+          responses.map((r) => r.content).toList(),
+          equals(['演奏会は12月ヴィヴァ']),
+        );
       });
     });
 
