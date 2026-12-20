@@ -466,6 +466,47 @@ void main() {
         },
       );
 
+      test('空白のみのチャンクの後に関数呼び出しが届いた場合も破棄されること', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        // 改行だけのチャンクも画面へ送出済みであり、残すと最終的な回答の
+        // 先頭に連結されてしまう
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content _) {
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _textChunk('\n'),
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+        }
+
+        final responses = await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        expect(
+          responses.map((r) => (r.content, r.discardsPreviousContent)).toList(),
+          equals([
+            ('\n', false),
+            ('', true),
+            ('演奏会は12月ヴィヴァ', false),
+          ]),
+        );
+      });
+
       test('関数呼び出しがない場合は破棄する指示が送出されないこと', () async {
         Stream<GenerateContentResponse> sendContentToModel(Content _) =>
             Stream.fromIterable([

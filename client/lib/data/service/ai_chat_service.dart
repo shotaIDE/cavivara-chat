@@ -299,9 +299,10 @@ class AiChatService {
       // まとめて実行する。
       final functionCalls = <FunctionCall>[];
 
-      // 送出済みのテキスト。空白だけの応答は表示しても空の吹き出しに見えるため、
-      // チャンクごとの有無ではなく、全体が空白のみかどうかで判定する。
-      // 関数呼び出しを検出した際に、送出済みの前置きを破棄させる判断にも使う。
+      // 送出済みのテキスト。次の2つの判断に使うが、見る観点が異なる。
+      //
+      // - 前置きを破棄させるか: 送出した文字があるか (空白も含む)
+      // - 表示できる内容が返ったか: 空白を除いて文字が残るか
       final emittedText = StringBuffer();
 
       await for (final chunk in responseStream) {
@@ -338,12 +339,14 @@ class AiChatService {
         }
       }
 
-      final hasEmittedText = emittedText.toString().trim().isNotEmpty;
-
       if (functionCalls.isNotEmpty) {
         // 関数呼び出しは、テキストとは別のチャンクで後から届くことがある。
         // その場合は前置きを送出済みのため、破棄させてから関数の実行に進む。
-        if (hasEmittedText) {
+        //
+        // 空白だけのチャンクもすでに画面へ送出されており、残すと最終的な回答の
+        // 先頭に連結されてしまう。そのため破棄の要否は、表示できる文字があるか
+        // ではなく、送出した文字があるかで判断する。
+        if (emittedText.isNotEmpty) {
           _logger.info('関数呼び出しの前に受信した前置きのテキストを破棄します');
 
           controller.add(
@@ -363,7 +366,9 @@ class AiChatService {
       }
 
       if (mode == ChatMode.plectrumSocietyMaster) {
-        return hasEmittedText;
+        // 空白だけの応答は表示しても空の吹き出しに見えるため、こちらは表示できる
+        // 文字があったかどうかで判定する
+        return emittedText.toString().trim().isNotEmpty;
       }
 
       // ストリーミング完了後、JSONをパースしてAiResponseを送信
