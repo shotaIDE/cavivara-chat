@@ -172,6 +172,52 @@ void main() {
         },
       );
 
+      test('会話履歴に送信中のメッセージが含まれないこと', () async {
+        const firstMessageText = '最初のメッセージ';
+        const secondMessageText = '2通目のメッセージ';
+        const aiReplyText = 'AIからの返信';
+
+        when(
+          () => mockAiChatService.sendMessageStream(
+            any(),
+            systemPrompt: any<String>(named: 'systemPrompt'),
+            mode: any(named: 'mode'),
+            conversationHistory: any<List<ChatMessage>?>(
+              named: 'conversationHistory',
+            ),
+          ),
+        ).thenAnswer(
+          (_) => Stream.value(
+            const AiResponse(content: aiReplyText),
+          ),
+        );
+
+        final notifier = container.read(chatMessagesProvider.notifier);
+        await notifier.sendMessage(firstMessageText);
+        await notifier.sendMessage(secondMessageText);
+
+        final capturedHistories = verify(
+          () => mockAiChatService.sendMessageStream(
+            any(),
+            systemPrompt: any<String>(named: 'systemPrompt'),
+            mode: any(named: 'mode'),
+            conversationHistory: captureAny<List<ChatMessage>?>(
+              named: 'conversationHistory',
+            ),
+          ),
+        ).captured;
+
+        // 1通目の送信時点では、まだ会話履歴がない
+        expect(capturedHistories[0], isEmpty);
+
+        // 2通目の送信時点では、1通目のやり取りだけが会話履歴に含まれる
+        final secondHistory = capturedHistories[1]! as List<ChatMessage>;
+        expect(
+          secondHistory.map((message) => message.content),
+          equals([firstMessageText, aiReplyText]),
+        );
+      });
+
       test(
         '雑談を示唆する文言の場合、雑談マスターモードで呼び出されること',
         () async {
