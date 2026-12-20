@@ -342,7 +342,9 @@ class _SimulateYearEndEventTile extends ConsumerWidget {
       title: Text('年末年始イベント（$_phaseLabel）のバッジを付与'),
       subtitle: const Text('開催状況によらず、期間中に会話した場合と同じ処理を実行する'),
       onTap: () async {
-        await ref
+        // 付与したバッジを直接受け取って表示する。会話画面の待ち行列には積まれない
+        // ため、会話画面が生きていても祝福の表示を取り合うことはない。
+        final awardedBadges = await ref
             .read(yearEndEventPresenterProvider.notifier)
             .awardForDebug(phase);
 
@@ -350,26 +352,17 @@ class _SimulateYearEndEventTile extends ConsumerWidget {
           return;
         }
 
-        if (ref.read(yearEndEventBadgeQueueProvider).isEmpty) {
+        if (awardedBadges.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('このバッジはすでに獲得済みです')),
           );
           return;
         }
 
-        // 会話画面は最前面ではないため祝福を表示しない。ここで待ち行列を消化する。
-        while (true) {
+        for (final earnedBadge in awardedBadges) {
           if (!context.mounted) {
             return;
           }
-
-          final queue = ref.read(yearEndEventBadgeQueueProvider);
-          if (queue.isEmpty) {
-            return;
-          }
-
-          final earnedBadge = queue.first;
-          ref.read(yearEndEventBadgeQueueProvider.notifier).consumeFirst();
 
           await BadgeAcquiredDialog.show(context, earnedBadge: earnedBadge);
         }

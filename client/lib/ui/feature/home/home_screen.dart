@@ -144,8 +144,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   /// 年末年始イベントで獲得したバッジの祝福を、待ち行列の先頭から順に表示する。
   ///
-  /// 会話画面が最前面にない場合は表示しない。デバッグ画面から付与した場合は、
-  /// そちらが自身で祝福を表示して待ち行列を消化するためである。
+  /// 1 枚目のダイアログから業績画面へ遷移した場合も、残りの祝福を続けて表示する。
+  /// 最前面かどうかで打ち切ると、2 枚同時に獲得したユーザーが 1 枚目で業績画面へ
+  /// 移った際に、2 枚目の祝福が待ち行列に取り残されたまま二度と表示されないため
+  /// である。
   void _showYearEndEventBadgesIfNeeded() {
     if (_isYearEndEventBadgeDialogShowing) {
       return;
@@ -159,13 +161,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // 送信直後のフレームでダイアログを出すと、カヴィヴァラさんの返答の描画と
     // 重なるため、フレームの完了を待ってから表示する。
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // ルートは画面の生存期間中は変わらないため、先に取得しておく。以降は
-      // `context` に触れずに最前面かどうかを判定できる。
-      final route = mounted ? ModalRoute.of(context) : null;
-
       try {
         while (true) {
-          if (!mounted || !(route?.isCurrent ?? false)) {
+          if (!mounted) {
             return;
           }
 

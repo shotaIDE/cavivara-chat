@@ -93,35 +93,52 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
 
   /// メッセージ送信を契機にバッジの獲得条件を判定し、満たしていれば付与する。
   ///
-  /// 開催期間外は何も行わない。
+  /// 開催期間外は何も行わない。付与したバッジは祝福の待ち行列に積む。
   Future<void> tryAwardOnMessageSent() async {
     final phase = ref.read(currentYearEndEventPhaseProvider);
     if (phase == null) {
       return;
     }
 
-    await _award(phase);
+    // 付与の完了後はこのプロバイダーが破棄されうるため、await より前に取得する。
+    // 待ち行列は自動破棄しないため、以降も notifier を使い続けられる。
+    final badgeQueue = ref.read(yearEndEventBadgeQueueProvider.notifier);
+
+    final awardedBadges = await _award(phase);
+
+    badgeQueue.addAll(awardedBadges);
   }
 
-  /// 開催状況によらず、指定した期間のバッジ付与を実行する (デバッグ用)。
+  /// 開催状況によらず、指定した期間のバッジ付与を実行し、付与したバッジを返す
+  /// (デバッグ用)。
   ///
-  /// デバッグ画面から各期間の獲得を再現するために使う。
-  Future<void> awardForDebug(YearEndEventPhase phase) => _award(phase);
+  /// デバッグ画面から各期間の獲得を再現するために使う。祝福の待ち行列には積まない。
+  /// デバッグ画面は会話画面とは別の経路で祝福を表示するため、両者が同じ待ち行列を
+  /// 取り合わないようにしている。
+  Future<List<EarnedBadge>> awardForDebug(YearEndEventPhase phase) =>
+      _award(phase);
 
-  Future<void> _award(YearEndEventPhase phase) async {
+  Future<List<EarnedBadge>> _award(YearEndEventPhase phase) async {
     if (_isAwarding) {
-      return;
+      return const [];
     }
     _isAwarding = true;
 
+    // このプロバイダーは呼び出し元で read されるだけで監視されないため、付与の
+    // 途中で自動破棄されうる。破棄されると、監視している各リポジトリも併せて
+    // 破棄され、取得済みの notifier への書き込みが失敗する。付与が終わるまで
+    // 明示的に保持する。
+    final keepAliveLink = ref.keepAlive();
+
     try {
-      await _awardWithoutGuard(phase);
+      return await _awardWithoutGuard(phase);
     } finally {
+      keepAliveLink.close();
       _isAwarding = false;
     }
   }
 
-  Future<void> _awardWithoutGuard(YearEndEventPhase phase) async {
+  Future<List<EarnedBadge>> _awardWithoutGuard(YearEndEventPhase phase) async {
     // await をまたいで ref を使うと、その間にこのプロバイダーが破棄されて ref が
     // 無効化される場合がある。そのため、ref への参照は await より前にすべて同期的に
     // 済ませ、以降は取得済みの Future / notifier だけを使う。
@@ -130,7 +147,6 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
       earnedBadgesRepositoryProvider.notifier,
     );
     final vivaPointRepository = ref.read(vivaPointRepositoryProvider.notifier);
-    final badgeQueue = ref.read(yearEndEventBadgeQueueProvider.notifier);
 
     final earnedBadges = await earnedBadgesFuture;
 
@@ -140,7 +156,7 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
       (badge) => badge.badge == phaseBadge,
     );
     if (alreadyEarned) {
-      return;
+      return const [];
     }
 
     final awardedAt = DateTime.now();
@@ -175,7 +191,7 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
       awardedBadges.add(earnedCrossingBadge);
     }
 
-    badgeQueue.addAll(awardedBadges);
+    return awardedBadges;
   }
 
   /// 期間に対応するバッジを返す。

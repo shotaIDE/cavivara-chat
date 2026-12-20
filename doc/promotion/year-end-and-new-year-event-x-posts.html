@@ -221,7 +221,10 @@
     padding: 0 6%;
     color: #fff;
     font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
-    container-type: inline-size;
+    /* 立ち絵の高さを cqh で指定するため、高さ方向もコンテナーにする。
+       inline-size では cqh がビューポート基準になり、縮小表示で立ち絵が
+       枠からはみ出し、原寸表示でもブラウザーの高さで構図が変わってしまう。 */
+    container-type: size;
   }
   /* 原寸（1200 x 675）表示。スクリーンショットでの書き出し用 */
   body.actual-size .eyecatch {
