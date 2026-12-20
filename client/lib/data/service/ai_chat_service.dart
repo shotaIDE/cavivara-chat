@@ -475,12 +475,22 @@ class AiChatService {
   /// エスケープを種類ごとに順番に置き換えると、エスケープされた円記号に続く
   /// 文字（例: `\\n`）を誤って変換してしまう。これを避けるため、円記号から
   /// 始まるエスケープを先頭から1回の走査でまとめて置き換える。
+  ///
+  /// 出力トークンの上限に達すると `\\u304` のようにユニコードエスケープの途中で
+  /// 途切れることがある。16進数が4桁そろっていないものを数値に変換しようとすると
+  /// 例外になり、抽出できていた回答まで失われるため、末尾の不完全なエスケープは
+  /// まとめて読み飛ばす。
   String _decodeJsonStringEscapes(String value) {
     return value.replaceAllMapped(
-      RegExp(r'\\(u[0-9a-fA-F]{4}|.)', dotAll: true),
+      RegExp(r'\\(u[0-9a-fA-F]{4}|u[0-9a-fA-F]{0,3}$|.)', dotAll: true),
       (match) {
         final escape = match.group(1)!;
         if (escape.startsWith('u')) {
+          // 16進数が4桁そろっていない場合は、途中で途切れたエスケープとして捨てる
+          if (escape.length != 5) {
+            return '';
+          }
+
           return String.fromCharCode(int.parse(escape.substring(1), radix: 16));
         }
 

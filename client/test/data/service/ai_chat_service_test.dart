@@ -123,6 +123,16 @@ void main() {
         expect(service.extractContentFromJson(json), equals('あい'));
       });
 
+      test('ユニコードエスケープが16進数の途中で途切れていても抽出できること', () {
+        const json = r'{"content": "回答\u304';
+        expect(service.extractContentFromJson(json), equals('回答'));
+      });
+
+      test('ユニコードエスケープが16進数の手前で途切れていても抽出できること', () {
+        const json = r'{"content": "回答\u';
+        expect(service.extractContentFromJson(json), equals('回答'));
+      });
+
       test('contentフィールドがない場合はnullを返すこと', () {
         const json = '{"message": "テスト"}';
         expect(service.extractContentFromJson(json), isNull);
