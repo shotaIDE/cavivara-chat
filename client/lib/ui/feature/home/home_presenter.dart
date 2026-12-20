@@ -54,6 +54,10 @@ class ChatMessages extends _$ChatMessages {
       timestamp: now,
     );
 
+    // 送信するメッセージはAIサービスがモデルへ改めて渡すため、会話履歴には
+    // 含めない。含めると同じ発言が2回続けてモデルに渡されてしまう。
+    final conversationHistory = state.where((msg) => !msg.isStreaming).toList();
+
     // ユーザーメッセージを追加
     state = [...state, userMessage];
 
@@ -66,9 +70,6 @@ class ChatMessages extends _$ChatMessages {
     // カヴィヴァラのプロフィールを取得してAI用プロンプトを使用
     final cavivaraProfile = ref.read(cavivaraProfileProvider);
     final systemPrompt = cavivaraProfile.aiPrompt;
-
-    // 現在のチャット履歴を取得（AIサービスに会話履歴として渡すため）
-    final conversationHistory = state.where((msg) => !msg.isStreaming).toList();
 
     final chatMode = await _resolveChatMode(content);
 
