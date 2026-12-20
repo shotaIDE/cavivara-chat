@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
+import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/remote_config_snapshot.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
@@ -344,9 +345,21 @@ class _SimulateYearEndEventTile extends ConsumerWidget {
       onTap: () async {
         // 付与したバッジを直接受け取って表示する。会話画面の待ち行列には積まれない
         // ため、会話画面が生きていても祝福の表示を取り合うことはない。
-        final awardedBadges = await ref
-            .read(yearEndEventPresenterProvider.notifier)
-            .awardForDebug(phase);
+        final List<EarnedBadge> awardedBadges;
+        try {
+          awardedBadges = await ref
+              .read(yearEndEventPresenterProvider.notifier)
+              .awardForDebug(phase);
+        } on Exception catch (_) {
+          if (!context.mounted) {
+            return;
+          }
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('バッジの付与に失敗しました')),
+          );
+          return;
+        }
 
         if (!context.mounted) {
           return;

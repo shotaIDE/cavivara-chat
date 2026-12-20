@@ -184,6 +184,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         _isYearEndEventBadgeDialogShowing = false;
       }
     });
+
+    // `addPostFrameCallback` はフレームを要求しない。バッジの保存が応答の描画より
+    // 後に終わった場合、再描画の予定がないままコールバックが待たされ、次に何か
+    // 操作するまで祝福が表示されないため、フレームを明示的に要求する。
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// ログインボーナスプロバイダーを有効化する（重複起動防止）

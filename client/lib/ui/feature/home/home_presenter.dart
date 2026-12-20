@@ -175,16 +175,20 @@ class ChatMessages extends _$ChatMessages {
       if (lastSuggestedReplies.isNotEmpty) {
         ref.read(suggestedRepliesProvider.notifier).save(lastSuggestedReplies);
       }
-
-      // 年末年始イベントのバッジ付与を試みる。獲得すると祝福のダイアログが
-      // 表示されるため、カヴィヴァラさんの返答を読み終えられるよう、応答を
-      // 受け切った後に呼び出す。送信処理を待たせないため待ち受けない。
-      unawaited(
-        ref
-            .read(yearEndEventPresenterProvider.notifier)
-            .tryAwardOnMessageSent(),
-      );
     }
+
+    // 年末年始イベントのバッジ付与を試みる。
+    //
+    // 獲得条件は期間中にメッセージを1通送信することであり、AIの応答が失敗しても
+    // 送信自体は成立しているため、エラーの有無によらず呼び出す。応答側の障害で
+    // ユーザーが報酬を取り逃すことを避けるためである。
+    //
+    // 獲得すると祝福のダイアログが表示されるため、カヴィヴァラさんの返答を
+    // 読み終えられるよう、応答を受け切った後に呼び出す。送信処理を待たせない
+    // ため待ち受けない。
+    unawaited(
+      ref.read(yearEndEventPresenterProvider.notifier).tryAwardOnMessageSent(),
+    );
   }
 
   /// チャット履歴をクリアする

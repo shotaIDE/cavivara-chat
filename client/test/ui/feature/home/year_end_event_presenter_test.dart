@@ -241,6 +241,41 @@ void main() {
       );
     });
 
+    test('期間のバッジを獲得済みでも、両期間が揃っていれば相棒バッジが付与されること', () async {
+      // 付与が途中で中断し、期間のバッジだけが残った状態を再現する。
+      final earnedBadgesRepository = container.read(
+        earnedBadgesRepositoryProvider.notifier,
+      );
+      await earnedBadgesRepository.add(
+        EarnedBadge(
+          badge: AppBadge.yearEnd2026,
+          earnedAt: DateTime(2026, 12, 28, 21),
+        ),
+      );
+      await earnedBadgesRepository.add(
+        EarnedBadge(
+          badge: AppBadge.newYear2027,
+          earnedAt: DateTime(2027, 1, 2, 10),
+        ),
+      );
+
+      await container
+          .read(yearEndEventPresenterProvider.notifier)
+          .tryAwardOnMessageSent();
+
+      final badges = await container.read(
+        earnedBadgesRepositoryProvider.future,
+      );
+      final totalVP = await container.read(vivaPointRepositoryProvider.future);
+
+      expect(
+        badges.where((badge) => badge.badge == yearCrossingBadge).length,
+        1,
+      );
+      // 期間のバッジは獲得済みのため、相棒バッジの分だけが加算される
+      expect(totalVP, yearCrossingBadgeVP);
+    });
+
     test('相棒バッジを獲得済みの場合は重複して付与されないこと', () async {
       final earnedBadgesRepository = container.read(
         earnedBadgesRepositoryProvider.notifier,

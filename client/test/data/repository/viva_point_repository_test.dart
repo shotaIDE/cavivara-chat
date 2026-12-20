@@ -49,6 +49,26 @@ void main() {
       });
     });
 
+    group('VPの同時加算', () {
+      test('同時に加算しても、いずれの加算も失われないこと', () async {
+        final repository = container.read(vivaPointRepositoryProvider.notifier);
+
+        // 読み出しと書き込みが直列化されていない場合、同じ値を読んだ加算同士で
+        // 片方の結果が失われ、合計が一致しない。
+        await Future.wait<int>([
+          repository.addPoint(1),
+          repository.addPoint(2),
+          repository.addPoint(3),
+        ]);
+
+        final vivaPoint = await container.read(
+          vivaPointRepositoryProvider.future,
+        );
+
+        expect(vivaPoint, equals(6));
+      });
+    });
+
     group('VPの設定', () {
       test('VPを設定できること', () async {
         await container
@@ -114,9 +134,7 @@ void main() {
 
     group('VPの加算', () {
       test('初期状態からdeltaを加算できること', () async {
-        await container
-            .read(vivaPointRepositoryProvider.notifier)
-            .addPoint(10);
+        await container.read(vivaPointRepositoryProvider.notifier).addPoint(10);
 
         final vivaPoint = await container.read(
           vivaPointRepositoryProvider.future,
@@ -139,9 +157,7 @@ void main() {
       });
 
       test('加算が永続化されること', () async {
-        await container
-            .read(vivaPointRepositoryProvider.notifier)
-            .addPoint(50);
+        await container.read(vivaPointRepositoryProvider.notifier).addPoint(50);
 
         final newContainer = ProviderContainer();
         addTearDown(newContainer.dispose);

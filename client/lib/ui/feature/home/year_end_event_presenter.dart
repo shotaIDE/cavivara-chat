@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
+import 'package:house_worker/data/service/error_report_service.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'year_end_event_presenter.g.dart';
+
+final _logger = Logger('YearEndEventPresenter');
 
 /// 各期間のバッジ獲得時に付与するVP
 const yearEndEventPhaseBadgeVP = 5;
@@ -103,8 +109,21 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
     // 付与の完了後はこのプロバイダーが破棄されうるため、await より前に取得する。
     // 待ち行列は自動破棄しないため、以降も notifier を使い続けられる。
     final badgeQueue = ref.read(yearEndEventBadgeQueueProvider.notifier);
+    final errorReportService = ref.read(errorReportServiceProvider);
 
-    final awardedBadges = await _award(phase);
+    final List<EarnedBadge> awardedBadges;
+    try {
+      awardedBadges = await _award(phase);
+    } on Exception catch (e, stack) {
+      // 呼び出し元は結果を待ち受けないため、例外を伝播させると未処理例外になる。
+      // 付与に失敗しても会話は続けられるべきであり、条件を満たしている限り次回の
+      // 送信で改めて付与されるため、記録だけ行って握りつぶす。
+      _logger.warning('年末年始イベントのバッジを付与できませんでした', e);
+
+      unawaited(errorReportService.recordError(e, stack));
+
+      return;
+    }
 
     badgeQueue.addAll(awardedBadges);
   }
@@ -149,45 +168,45 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
     final vivaPointRepository = ref.read(vivaPointRepositoryProvider.notifier);
 
     final earnedBadges = await earnedBadgesFuture;
-
-    // すでにその期間のバッジを獲得済みの場合は、二重付与しない
-    final phaseBadge = _badgeOf(phase);
-    final alreadyEarned = earnedBadges.any(
-      (badge) => badge.badge == phaseBadge,
-    );
-    if (alreadyEarned) {
-      return const [];
-    }
+    final earnedBadgeTypes = earnedBadges
+        .map((earnedBadge) => earnedBadge.badge)
+        .toSet();
 
     final awardedAt = DateTime.now();
     final awardedBadges = <EarnedBadge>[];
 
-    final earnedPhaseBadge = EarnedBadge(
-      badge: phaseBadge,
-      earnedAt: awardedAt,
-    );
-    await earnedBadgesRepository.add(earnedPhaseBadge);
-    await vivaPointRepository.addPoint(yearEndEventPhaseBadgeVP);
-    awardedBadges.add(earnedPhaseBadge);
+    // その期間のバッジ。すでに獲得済みの場合は二重付与しない。
+    //
+    // バッジを保存してからVPを加算する。逆順にすると、途中で中断した場合に次回の
+    // 送信でVPが二重に加算される。この順であれば、中断してもVPを取りこぼすだけで
+    // 済み、獲得済みのバッジが誤って配り直されることはない。
+    final phaseBadge = _badgeOf(phase);
+    if (!earnedBadgeTypes.contains(phaseBadge)) {
+      final earnedPhaseBadge = EarnedBadge(
+        badge: phaseBadge,
+        earnedAt: awardedAt,
+      );
+      await earnedBadgesRepository.add(earnedPhaseBadge);
+      await vivaPointRepository.addPoint(yearEndEventPhaseBadgeVP);
 
-    // 今回の付与で両期間のバッジが揃った場合は、年をまたいで付き合った証も
-    // 併せて付与する。`earnedBadges` は今回の付与より前の状態であるため、
-    // 今回付与した期間を除いた残りの期間が揃っているかを確認する。
+      earnedBadgeTypes.add(phaseBadge);
+      awardedBadges.add(earnedPhaseBadge);
+    }
+
+    // 年をまたいで付き合った証。その期間のバッジを今回付与したかどうかとは独立に
+    // 判定する。付与が途中で中断して期間のバッジだけが残った場合でも、次回の送信で
+    // 取り戻せるようにするためである。
     final hasEveryPhaseBadge = YearEndEventPhase.values.every(
-      (other) =>
-          other == phase ||
-          earnedBadges.any((badge) => badge.badge == _badgeOf(other)),
+      (other) => earnedBadgeTypes.contains(_badgeOf(other)),
     );
-    final hasCrossingBadge = earnedBadges.any(
-      (badge) => badge.badge == yearCrossingBadge,
-    );
-    if (hasEveryPhaseBadge && !hasCrossingBadge) {
+    if (hasEveryPhaseBadge && !earnedBadgeTypes.contains(yearCrossingBadge)) {
       final earnedCrossingBadge = EarnedBadge(
         badge: yearCrossingBadge,
         earnedAt: awardedAt,
       );
       await earnedBadgesRepository.add(earnedCrossingBadge);
       await vivaPointRepository.addPoint(yearCrossingBadgeVP);
+
       awardedBadges.add(earnedCrossingBadge);
     }
 
