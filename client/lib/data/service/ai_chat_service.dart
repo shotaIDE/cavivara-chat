@@ -60,11 +60,34 @@ class AiChatService {
     optionalProperties: ['suggestedReplies'],
   );
 
+  /// 回答本文の生成に充てる最大トークン数
+  ///
+  /// モデルに指定する出力トークンの上限は、思考（thinking）に使われたトークンも
+  /// 消費する。そのため、上限はこの値に [_thinkingBudgetTokens] を足した値とし、
+  /// 回答本文に充てられる枠が思考によって削られないようにする。
+  static const _answerMaxOutputTokens = 2048;
+
+  /// 思考（thinking）に充てる最大トークン数を返す
+  ///
+  /// gemini-2.5-flash は既定で最大 8,192 トークンまで思考するため、指定しないと
+  /// 出力トークンの上限を思考が使い切り、回答が途中で切れたり空になったりする。
+  /// モードごとに必要な分だけを明示的に割り当てる。
+  ///
+  /// 雑談マスターモードの返答に思考は不要なため、待ち時間を短くすることを優先して
+  /// 無効化する。結社マスターモードは、どの関数を呼び出すかの判断に思考が役立つため、
+  /// 控えめな枠を与える。
+  static int _thinkingBudgetTokens(ChatMode mode) => switch (mode) {
+    ChatMode.plectrumSocietyMaster => 1024,
+    ChatMode.chitChatMaster => 0,
+  };
+
   /// Gemini 2.5 Flashモデルを取得（systemPromptとChatModeを指定可能）
   ///
   /// FunctionCallingとレスポンススキーマは同時に指定できないため、
   /// [mode] に応じてどちらか一方のみをモデルに設定する。
   GenerativeModel _getModel(String systemPrompt, ChatMode mode) {
+    final thinkingBudgetTokens = _thinkingBudgetTokens(mode);
+
     return FirebaseAI.googleAI().generativeModel(
       model: 'gemini-2.5-flash',
       generationConfig: GenerationConfig(
@@ -74,8 +97,10 @@ class AiChatService {
         topP: 0.8,
         // 上位K個の候補から選択（long tail除去）
         topK: 40,
-        // 生成する最大トークン数
-        maxOutputTokens: 2048,
+        // 生成する最大トークン数（思考に使われる分を含む）
+        maxOutputTokens: _answerMaxOutputTokens + thinkingBudgetTokens,
+        // 思考に使われるトークン数の上限
+        thinkingConfig: ThinkingConfig.withThinkingBudget(thinkingBudgetTokens),
         // 雑談マスターモードのみ、Response Schemaを使用して構造化レスポンスを取得
         responseMimeType: switch (mode) {
           ChatMode.plectrumSocietyMaster => null,
