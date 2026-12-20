@@ -137,9 +137,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         );
       })
       // 年末年始イベントのバッジを獲得したら、待ち行列から順に祝福を表示する。
-      ..listenManual(yearEndEventBadgeQueueProvider, (_, _) {
-        _showYearEndEventBadgesIfNeeded();
-      });
+      //
+      // 付与の途中で業績画面へ移ると、この画面は破棄される一方で付与処理は続き、
+      // 待ち行列にバッジが残ったままになる。画面を作り直しても状態は変化せず、
+      // 獲得済みのため再送信でも付与されないため、変化の監視だけでは祝福が永久に
+      // 表示されない。`fireImmediately` で生成時にも残りを確認する。
+      ..listenManual(
+        yearEndEventBadgeQueueProvider,
+        (_, _) {
+          _showYearEndEventBadgesIfNeeded();
+        },
+        fireImmediately: true,
+      );
   }
 
   /// 年末年始イベントで獲得したバッジの祝福を、待ち行列の先頭から順に表示する。

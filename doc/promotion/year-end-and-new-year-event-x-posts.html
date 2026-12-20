@@ -656,8 +656,9 @@
   }
 
   function analyze(post) {
-    const bodyLen = [...post.body.replace(/\n/g, '')].length;
-    const totalLen = [...(post.body + '\n\n' + post.tag).replace(/\n/g, '')].length;
+    // 改行も X では 1 文字として数えられるため、除外せずに数える
+    const bodyLen = [...post.body].length;
+    const totalLen = [...(post.body + '\n\n' + post.tag)].length;
     const haystack = post.body + ' ' + post.tag + ' ' + post.eyecatch.headline.replace(/<br>/g, '') + ' ' + (post.eyecatch.sub || '');
     const hits = BANNED.filter((w) => haystack.includes(w));
     return { bodyLen, totalLen, hits };
