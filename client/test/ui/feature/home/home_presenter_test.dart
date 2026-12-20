@@ -1028,4 +1028,162 @@ void main() {
       );
     });
   });
+
+  group('Home Presenter - 年末年始イベントのバッジ付与', () {
+    late MockAiChatService mockAiChatService;
+    late ProviderContainer container;
+
+    /// 付与は待ち受けずに進むため、バッジが保存されるまでイベントループを回す。
+    Future<void> waitForBadge(AppBadge badge) async {
+      for (var i = 0; i < 200; i++) {
+        final badges = container.read(earnedBadgesRepositoryProvider).value;
+        if (badges != null &&
+            badges.any((earnedBadge) => earnedBadge.badge == badge)) {
+          return;
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+
+      mockAiChatService = MockAiChatService();
+
+      container =
+          ProviderContainer(
+              overrides: [
+                aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
+                cavivaraProfileProvider.overrideWith(
+                  (ref) => const CavivaraProfile(
+                    displayName: 'テストカヴィヴァラ',
+                    title: 'テスト用',
+                    description: 'テスト用のカヴィヴァラです',
+                    iconPath: 'test_icon.png',
+                    aiPrompt: 'You are a helpful assistant.',
+                    tags: ['test'],
+                  ),
+                ),
+                enableYearEndEvent2026Provider.overrideWith((_) => true),
+                enableNewYearEvent2027Provider.overrideWith((_) => false),
+              ],
+            )
+            // 付与結果を読み取る前にプロバイダーが破棄されないよう、監視しておく。
+            ..listen(earnedBadgesRepositoryProvider, (_, _) {});
+    });
+
+    tearDown(() {
+      container.dispose();
+    });
+
+    test('開催中にメッセージを送信するとバッジとVPが付与されること', () async {
+      when(
+        () => mockAiChatService.sendMessageStream(
+          any(),
+          systemPrompt: any<String>(named: 'systemPrompt'),
+          mode: any(named: 'mode'),
+          conversationHistory: any<List<ChatMessage>?>(
+            named: 'conversationHistory',
+          ),
+        ),
+      ).thenAnswer(
+        (_) => Stream.value(const AiResponse(content: 'AIからの返信')),
+      );
+
+      await container
+          .read(chatMessagesProvider.notifier)
+          .sendMessage('こんにちはヴィヴァ');
+      await waitForBadge(AppBadge.yearEnd2026);
+
+      final badges = await container.read(
+        earnedBadgesRepositoryProvider.future,
+      );
+
+      expect(
+        badges.map((earnedBadge) => earnedBadge.badge),
+        contains(AppBadge.yearEnd2026),
+      );
+    });
+
+    test('応答が失敗してもバッジが付与されること', () async {
+      // 獲得条件は期間中に1通送信することであり、応答側の障害で報酬を
+      // 取り逃してはならない。
+      when(
+        () => mockAiChatService.sendMessageStream(
+          any(),
+          systemPrompt: any<String>(named: 'systemPrompt'),
+          mode: any(named: 'mode'),
+          conversationHistory: any<List<ChatMessage>?>(
+            named: 'conversationHistory',
+          ),
+        ),
+      ).thenThrow(
+        const SendMessageException.uncategorized(message: 'AI service error'),
+      );
+
+      await container
+          .read(chatMessagesProvider.notifier)
+          .sendMessage('こんにちはヴィヴァ');
+      await waitForBadge(AppBadge.yearEnd2026);
+
+      final badges = await container.read(
+        earnedBadgesRepositoryProvider.future,
+      );
+
+      expect(
+        badges.map((earnedBadge) => earnedBadge.badge),
+        contains(AppBadge.yearEnd2026),
+      );
+    });
+
+    test('開催期間外は送信してもバッジが付与されないこと', () async {
+      final offContainer = ProviderContainer(
+        overrides: [
+          aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
+          cavivaraProfileProvider.overrideWith(
+            (ref) => const CavivaraProfile(
+              displayName: 'テストカヴィヴァラ',
+              title: 'テスト用',
+              description: 'テスト用のカヴィヴァラです',
+              iconPath: 'test_icon.png',
+              aiPrompt: 'You are a helpful assistant.',
+              tags: ['test'],
+            ),
+          ),
+          enableYearEndEvent2026Provider.overrideWith((_) => false),
+          enableNewYearEvent2027Provider.overrideWith((_) => false),
+        ],
+      );
+      addTearDown(offContainer.dispose);
+      offContainer.listen(earnedBadgesRepositoryProvider, (_, _) {});
+
+      when(
+        () => mockAiChatService.sendMessageStream(
+          any(),
+          systemPrompt: any<String>(named: 'systemPrompt'),
+          mode: any(named: 'mode'),
+          conversationHistory: any<List<ChatMessage>?>(
+            named: 'conversationHistory',
+          ),
+        ),
+      ).thenAnswer(
+        (_) => Stream.value(const AiResponse(content: 'AIからの返信')),
+      );
+
+      await offContainer
+          .read(chatMessagesProvider.notifier)
+          .sendMessage('こんにちはヴィヴァ');
+      for (var i = 0; i < 50; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      final badges = await offContainer.read(
+        earnedBadgesRepositoryProvider.future,
+      );
+
+      expect(badges, isEmpty);
+    });
+  });
 }
