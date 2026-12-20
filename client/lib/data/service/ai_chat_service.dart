@@ -467,7 +467,16 @@ class AiChatService {
       return null;
     }
 
-    return _decodeJsonStringEscapes(extractedContent);
+    // 不完全なエスケープだけが残っていた場合（例: `\u304` で途切れた場合）、
+    // 読み飛ばした結果が空文字になる。空文字を返すと呼び出し元のエラー処理を
+    // 通らず、空の吹き出しが残るため、抽出できなかったものとして扱う。
+    final decodedContent = _decodeJsonStringEscapes(extractedContent);
+    if (decodedContent.isEmpty) {
+      _logger.fine('contentフィールドのデコード結果が空になりました');
+      return null;
+    }
+
+    return decodedContent;
   }
 
   /// JSON文字列のエスケープをデコードする

@@ -128,6 +128,11 @@ void main() {
         expect(service.extractContentFromJson(json), equals('回答'));
       });
 
+      test('不完全なユニコードエスケープのみの場合はnullを返すこと', () {
+        const json = r'{"content": "\u304';
+        expect(service.extractContentFromJson(json), isNull);
+      });
+
       test('ユニコードエスケープが16進数の手前で途切れていても抽出できること', () {
         const json = r'{"content": "回答\u';
         expect(service.extractContentFromJson(json), equals('回答'));
