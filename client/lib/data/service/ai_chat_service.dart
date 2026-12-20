@@ -495,9 +495,11 @@ class AiChatService {
 
     return _processResponseStream(
       sendContentToModel: sendContentToModel,
-      responseStream: sendContentToModel(
-        Content.functionResponses(functionResponses),
-      ),
+      // Gemini Developer API は `function` ロールを受け付けず、関数の結果も
+      // `user` ロールで送る必要がある。`Content.functionResponses` は
+      // `function` ロールを付けるため使えない。送った内容はそのまま会話履歴へ
+      // 残るため、`function` ロールを一度でも混ぜると以降の送信もすべて失敗する。
+      responseStream: sendContentToModel(Content.multi(functionResponses)),
       controller: controller,
       mode: mode,
       functionCallDepth: functionCallDepth + 1,

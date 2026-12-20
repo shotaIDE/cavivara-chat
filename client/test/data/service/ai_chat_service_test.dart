@@ -584,6 +584,46 @@ void main() {
           equals(['演奏会は12月ヴィヴァ']),
         );
       });
+
+      test('関数の結果は user ロールで送られること', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        // Gemini Developer API は `function` ロールを受け付けないため、
+        // 関数の結果を送るメッセージのロールを固定する
+        final sentContents = <Content>[];
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content content) {
+          sentContents.add(content);
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+        }
+
+        await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        final functionResultContent = sentContents.last;
+        expect(functionResultContent.role, equals('user'));
+        expect(
+          functionResultContent.parts.whereType<FunctionResponse>().length,
+          equals(1),
+        );
+      });
     });
 
     group('Function call depth limit validation', () {
