@@ -932,7 +932,12 @@ void main() {
       final container = createContainer(isYearEndEvent: false);
       addTearDown(container.dispose);
 
-      container.listen(awardDailyLoginBonusProvider, (_, _) {});
+      // ヘッズアップ通知のプロバイダーは自動破棄される。監視していないと、
+      // 付与処理が設定した状態が読み取りより前に失われてしまうため、先に監視を
+      // 開始して生存させる。
+      container
+        ..listen(headsUpNotificationProvider, (_, _) {})
+        ..listen(awardDailyLoginBonusProvider, (_, _) {});
       await waitForNotification(container);
 
       expect(await container.read(vivaPointRepositoryProvider.future), 1);
@@ -954,7 +959,12 @@ void main() {
       final container = createContainer(isYearEndEvent: true);
       addTearDown(container.dispose);
 
-      container.listen(awardDailyLoginBonusProvider, (_, _) {});
+      // ヘッズアップ通知のプロバイダーは自動破棄される。監視していないと、
+      // 付与処理が設定した状態が読み取りより前に失われてしまうため、先に監視を
+      // 開始して生存させる。
+      container
+        ..listen(headsUpNotificationProvider, (_, _) {})
+        ..listen(awardDailyLoginBonusProvider, (_, _) {});
       await waitForNotification(container);
 
       expect(await container.read(vivaPointRepositoryProvider.future), 2);
