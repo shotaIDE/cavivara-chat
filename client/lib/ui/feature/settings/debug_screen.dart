@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/remote_config_snapshot.dart';
+import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/login_bonus_granted_dates_repository.dart';
 import 'package:house_worker/data/repository/skip_clear_chat_confirmation_repository.dart';
@@ -12,8 +13,10 @@ import 'package:house_worker/data/service/remote_config_service.dart';
 import 'package:house_worker/ui/feature/code_scanner/badge_acquired_screen.dart';
 import 'package:house_worker/ui/feature/code_scanner/badge_unavailable_dialog.dart';
 import 'package:house_worker/ui/feature/code_scanner/code_scanner_presenter.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/debug_presenter.dart';
 import 'package:house_worker/ui/feature/settings/section_header.dart';
+import 'package:house_worker/ui/feature/stats/badge_acquired_dialog.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class DebugScreen extends StatelessWidget {
@@ -44,6 +47,8 @@ class DebugScreen extends StatelessWidget {
           _ResetLoginBonusTile(),
           SectionHeader(title: 'バッジ設定'),
           _SimulatePlectrumConcertVol11Tile(),
+          _SimulateYearEndEventTile(phase: YearEndEventPhase.yearEnd),
+          _SimulateYearEndEventTile(phase: YearEndEventPhase.newYear),
           _ResetEarnedBadgesTile(),
           Divider(),
           SectionHeader(title: 'アカウント管理'),
@@ -315,6 +320,58 @@ class _SimulatePlectrumConcertVol11Tile extends ConsumerWidget {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('対象の二次元コードではありません')),
             );
+        }
+      },
+    );
+  }
+}
+
+class _SimulateYearEndEventTile extends ConsumerWidget {
+  const _SimulateYearEndEventTile({required this.phase});
+
+  final YearEndEventPhase phase;
+
+  String get _phaseLabel => switch (phase) {
+    YearEndEventPhase.yearEnd => '年の瀬',
+    YearEndEventPhase.newYear => '年明け',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListTile(
+      title: Text('年末年始イベント（$_phaseLabel）のバッジを付与'),
+      subtitle: const Text('開催状況によらず、期間中に会話した場合と同じ処理を実行する'),
+      onTap: () async {
+        await ref
+            .read(yearEndEventPresenterProvider.notifier)
+            .awardForDebug(phase);
+
+        if (!context.mounted) {
+          return;
+        }
+
+        if (ref.read(yearEndEventBadgeQueueProvider).isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('このバッジはすでに獲得済みです')),
+          );
+          return;
+        }
+
+        // 会話画面は最前面ではないため祝福を表示しない。ここで待ち行列を消化する。
+        while (true) {
+          if (!context.mounted) {
+            return;
+          }
+
+          final queue = ref.read(yearEndEventBadgeQueueProvider);
+          if (queue.isEmpty) {
+            return;
+          }
+
+          final earnedBadge = queue.first;
+          ref.read(yearEndEventBadgeQueueProvider.notifier).consumeFirst();
+
+          await BadgeAcquiredDialog.show(context, earnedBadge: earnedBadge);
         }
       },
     );
