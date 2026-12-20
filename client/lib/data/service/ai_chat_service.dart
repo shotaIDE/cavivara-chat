@@ -347,6 +347,17 @@ class AiChatService {
 
           // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
           final extractedContent = extractContentFromJson(fullJsonText);
+          if (extractedContent == null) {
+            // 素のJSONを表示してもユーザーには意味を成さないため、エラーとして
+            // 扱い、アプリが用意した文言を表示させる
+            controller.addError(
+              SendMessageException.uncategorized(
+                message: 'Failed to extract content from response: $e',
+              ),
+            );
+            return;
+          }
+
           controller.add(
             AiResponse(content: extractedContent),
           );
@@ -436,29 +447,54 @@ class AiChatService {
   /// 不完全なJSONテキストからcontentフィールドの値を抽出する
   ///
   /// AIがResponse Schemaに従わない形式で返した場合や、
-  /// JSONが途中で切れている場合のフォールバック処理
+  /// JSONが途中で切れている場合のフォールバック処理。
+  /// 抽出できなかった場合は `null` を返す。
   @visibleForTesting
-  String extractContentFromJson(String jsonText) {
-    // "content": "..." の形式でcontentフィールドを抽出
-    // JSON文字列内のエスケープ文字を考慮
+  String? extractContentFromJson(String jsonText) {
+    // "content": "..." の形式でcontentフィールドを抽出する。
+    // 出力トークンの上限に達した場合は値の文字列が閉じられないまま途切れるため、
+    // 閉じ引用符がない場合はテキストの末尾までを値として扱う。
+    // 末尾が円記号で途切れている場合は、エスケープの対象となる文字がないため、
+    // その円記号を読み飛ばす。
     final contentMatch = RegExp(
-      r'"content"\s*:\s*"((?:[^"\\]|\\.)*)"',
+      r'"content"\s*:\s*"((?:[^"\\]|\\.)*)\\?(?:"|$)',
       dotAll: true,
     ).firstMatch(jsonText);
 
-    if (contentMatch != null) {
-      final extractedContent = contentMatch.group(1) ?? jsonText;
-      // JSON文字列のエスケープをデコード
-      return extractedContent
-          .replaceAll(r'\n', '\n')
-          .replaceAll(r'\t', '\t')
-          .replaceAll(r'\"', '"')
-          .replaceAll(r'\\', '\\');
+    final extractedContent = contentMatch?.group(1);
+    if (extractedContent == null || extractedContent.isEmpty) {
+      _logger.fine('contentフィールドの抽出に失敗しました');
+      return null;
     }
 
-    // 正規表現でも抽出できなかった場合は元のテキストを使用
-    _logger.fine('contentフィールドの抽出に失敗しました');
-    return jsonText;
+    return _decodeJsonStringEscapes(extractedContent);
+  }
+
+  /// JSON文字列のエスケープをデコードする
+  ///
+  /// エスケープを種類ごとに順番に置き換えると、エスケープされた円記号に続く
+  /// 文字（例: `\\n`）を誤って変換してしまう。これを避けるため、円記号から
+  /// 始まるエスケープを先頭から1回の走査でまとめて置き換える。
+  String _decodeJsonStringEscapes(String value) {
+    return value.replaceAllMapped(
+      RegExp(r'\\(u[0-9a-fA-F]{4}|.)', dotAll: true),
+      (match) {
+        final escape = match.group(1)!;
+        if (escape.startsWith('u')) {
+          return String.fromCharCode(int.parse(escape.substring(1), radix: 16));
+        }
+
+        return switch (escape) {
+          'n' => '\n',
+          't' => '\t',
+          'r' => '\r',
+          'b' => '\b',
+          'f' => '\f',
+          // 引用符・円記号・スラッシュは、円記号を取り除いた文字そのものになる
+          _ => escape,
+        };
+      },
+    );
   }
 
   /// ChatMessageのリストをFirebase AI用のContentリストに変換

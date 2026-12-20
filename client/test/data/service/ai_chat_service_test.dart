@@ -95,6 +95,16 @@ void main() {
         expect(service.extractContentFromJson(json), equals('時短レシピですね'));
       });
 
+      test('contentの文字列が閉じられていない場合でも抽出できること', () {
+        const json = '{"content": "結社の演奏会は毎年';
+        expect(service.extractContentFromJson(json), equals('結社の演奏会は毎年'));
+      });
+
+      test('末尾が円記号で途切れている場合でも抽出できること', () {
+        const json = r'{"content": "行末\';
+        expect(service.extractContentFromJson(json), equals('行末'));
+      });
+
       test('エスケープ文字を正しくデコードできること', () {
         const json = r'{"content": "改行\nタブ\tダブルクォート\""}';
         expect(
@@ -103,9 +113,24 @@ void main() {
         );
       });
 
-      test('contentフィールドがない場合は元のテキストを返すこと', () {
+      test('エスケープされた円記号に続く文字が変換されないこと', () {
+        const json = r'{"content": "C:\\nextdoor"}';
+        expect(service.extractContentFromJson(json), equals(r'C:\nextdoor'));
+      });
+
+      test('ユニコードエスケープをデコードできること', () {
+        const json = r'{"content": "\u3042\u3044"}';
+        expect(service.extractContentFromJson(json), equals('あい'));
+      });
+
+      test('contentフィールドがない場合はnullを返すこと', () {
         const json = '{"message": "テスト"}';
-        expect(service.extractContentFromJson(json), equals(json));
+        expect(service.extractContentFromJson(json), isNull);
+      });
+
+      test('contentが空文字の場合はnullを返すこと', () {
+        const json = '{"content": ""}';
+        expect(service.extractContentFromJson(json), isNull);
       });
     });
 
