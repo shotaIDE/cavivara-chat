@@ -22,6 +22,7 @@ import 'package:house_worker/ui/component/initial_chat_suggestion_icon_extension
 import 'package:house_worker/ui/component/suggested_reply_list.dart';
 import 'package:house_worker/ui/feature/code_scanner/code_scanner_screen.dart';
 import 'package:house_worker/ui/feature/home/home_presenter.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/settings_screen.dart';
 import 'package:house_worker/ui/feature/stats/badge_acquired_dialog.dart';
 import 'package:house_worker/ui/feature/stats/user_statistics_screen.dart';
@@ -64,6 +65,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   ///
   /// バッジダイアログの表示後にログインボーナスを開始するため、重複起動を防ぐフラグ。
   bool _dailyBonusActivated = false;
+
+  /// 年末年始イベントのバッジの祝福を表示中かどうか。
+  ///
+  /// 1回の会話で2つのバッジを獲得することがあるため、重ねて表示しないよう制御する。
+  bool _isYearEndEventBadgeDialogShowing = false;
 
   late final AnimationController _entranceController;
   late final Animation<double> _entranceFade;
@@ -129,7 +135,57 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             _activateDailyBonusIfNeeded();
           },
         );
+      })
+      // 年末年始イベントのバッジを獲得したら、待ち行列から順に祝福を表示する。
+      ..listenManual(yearEndEventBadgeQueueProvider, (_, _) {
+        _showYearEndEventBadgesIfNeeded();
       });
+  }
+
+  /// 年末年始イベントで獲得したバッジの祝福を、待ち行列の先頭から順に表示する。
+  ///
+  /// 会話画面が最前面にない場合は表示しない。デバッグ画面から付与した場合は、
+  /// そちらが自身で祝福を表示して待ち行列を消化するためである。
+  void _showYearEndEventBadgesIfNeeded() {
+    if (_isYearEndEventBadgeDialogShowing) {
+      return;
+    }
+    if (ref.read(yearEndEventBadgeQueueProvider).isEmpty) {
+      return;
+    }
+
+    _isYearEndEventBadgeDialogShowing = true;
+
+    // 送信直後のフレームでダイアログを出すと、カヴィヴァラさんの返答の描画と
+    // 重なるため、フレームの完了を待ってから表示する。
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // ルートは画面の生存期間中は変わらないため、先に取得しておく。以降は
+      // `context` に触れずに最前面かどうかを判定できる。
+      final route = mounted ? ModalRoute.of(context) : null;
+
+      try {
+        while (true) {
+          if (!mounted || !(route?.isCurrent ?? false)) {
+            return;
+          }
+
+          final queue = ref.read(yearEndEventBadgeQueueProvider);
+          if (queue.isEmpty) {
+            return;
+          }
+
+          final earnedBadge = queue.first;
+
+          // 表示の前に待ち行列から取り除く。画面遷移などで表示できなかった場合に、
+          // 同じバッジがいつまでも残り続けることを避けるためである。
+          ref.read(yearEndEventBadgeQueueProvider.notifier).consumeFirst();
+
+          await BadgeAcquiredDialog.show(context, earnedBadge: earnedBadge);
+        }
+      } finally {
+        _isYearEndEventBadgeDialogShowing = false;
+      }
+    });
   }
 
   /// ログインボーナスプロバイダーを有効化する（重複起動防止）
