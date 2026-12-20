@@ -250,6 +250,25 @@ void main() {
         expect(errors.first, isA<SendMessageExceptionNoAnswer>());
       });
 
+      test('想定外の失敗が起きてもストリームが閉じ、エラーが送出されること', () async {
+        // Error は応答の処理の `on Exception` では捕捉されない。取りこぼすと
+        // ストリームが閉じられず、画面が生成中のまま止まってしまう。
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            throw StateError('想定外の失敗');
+
+        final (responses, errors) = await collect(
+          service.startMessageProcessing(
+            sendContentToModel: sendContentToModel,
+            message: message,
+            mode: ChatMode.chitChatMaster,
+          ),
+        );
+
+        expect(responses, isEmpty);
+        expect(errors, hasLength(1));
+        expect(errors.first, isA<SendMessageExceptionUncategorized>());
+      });
+
       test('雑談マスターモードで返答テキストが空の場合、エラーが送出されること', () async {
         Stream<GenerateContentResponse> sendContentToModel(Content _) =>
             Stream.fromIterable([_textChunk('{"content": ""}')]);
@@ -335,7 +354,7 @@ void main() {
       });
 
       test(
-        '関数呼び出しの前にテキストを送出済みの場合、その後の応答が空でもエラーにならないこと',
+        '関数呼び出しの前に送出した前置きは破棄されるため、その後の応答が空ならエラーになること',
         () async {
           when(
             () => mockKnowledgeBase.execute(
@@ -366,8 +385,19 @@ void main() {
             ),
           );
 
-          expect(responses.map((r) => r.content), equals(['調べますねヴィヴァ！']));
-          expect(errors, isEmpty);
+          // 前置きは破棄の指示によって画面から取り除かれるため、表示できる
+          // 内容が返らなかったものとして扱う
+          expect(
+            responses
+                .map((r) => (r.content, r.discardsPreviousContent))
+                .toList(),
+            equals([
+              ('調べますねヴィヴァ！', false),
+              ('', true),
+            ]),
+          );
+          expect(errors, hasLength(1));
+          expect(errors.first, isA<SendMessageExceptionNoAnswer>());
         },
       );
 
@@ -402,6 +432,157 @@ void main() {
         expect(responses, isEmpty);
         expect(errors, hasLength(1));
         expect(errors.first, isA<SendMessageExceptionNoAnswer>());
+      });
+    });
+
+    group('startMessageProcessing - 結社マスターモード', () {
+      const message = '演奏会はいつですか';
+      const functionName = 'getPlectrumSocietyKnowledge';
+
+      test(
+        'テキストの後に関数呼び出しが届いた場合、前置きを破棄する指示が送出されること',
+        () async {
+          when(
+            () => mockKnowledgeBase.execute(
+              functionName: any(named: 'functionName'),
+              arguments: any(named: 'arguments'),
+            ),
+          ).thenAnswer((_) async => {'found': true});
+
+          // 1回目は前置きのテキストを返し、別のチャンクで関数呼び出しを要求する。
+          // 2回目（関数の実行結果を返した後）に最終的な回答を返す。
+          var sendCount = 0;
+          Stream<GenerateContentResponse> sendContentToModel(Content _) {
+            sendCount++;
+            if (sendCount == 1) {
+              return Stream.fromIterable([
+                _textChunk('調べますねヴィヴァ！'),
+                _functionCallChunk(functionName, {'topic': '演奏会'}),
+              ]);
+            }
+
+            return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+          }
+
+          final responses = await service
+              .startMessageProcessing(
+                sendContentToModel: sendContentToModel,
+                message: message,
+                mode: ChatMode.plectrumSocietyMaster,
+              )
+              .toList();
+
+          expect(
+            responses
+                .map((r) => (r.content, r.discardsPreviousContent))
+                .toList(),
+            equals([
+              ('調べますねヴィヴァ！', false),
+              ('', true),
+              ('演奏会は12月ヴィヴァ', false),
+            ]),
+          );
+        },
+      );
+
+      test('空白のみのチャンクの後に関数呼び出しが届いた場合も破棄されること', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        // 改行だけのチャンクも画面へ送出済みであり、残すと最終的な回答の
+        // 先頭に連結されてしまう
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content _) {
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _textChunk('\n'),
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+        }
+
+        final responses = await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        expect(
+          responses.map((r) => (r.content, r.discardsPreviousContent)).toList(),
+          equals([
+            ('\n', false),
+            ('', true),
+            ('演奏会は12月ヴィヴァ', false),
+          ]),
+        );
+      });
+
+      test('関数呼び出しがない場合は破棄する指示が送出されないこと', () async {
+        Stream<GenerateContentResponse> sendContentToModel(Content _) =>
+            Stream.fromIterable([
+              _textChunk('演奏会は'),
+              _textChunk('12月ヴィヴァ'),
+            ]);
+
+        final responses = await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        expect(
+          responses.map((r) => r.content).toList(),
+          equals(['演奏会は', '12月ヴィヴァ']),
+        );
+        expect(
+          responses.every((r) => !r.discardsPreviousContent),
+          isTrue,
+        );
+      });
+
+      test('関数呼び出しのみでテキストが先行しない場合は破棄する指示が送出されないこと', () async {
+        when(
+          () => mockKnowledgeBase.execute(
+            functionName: any(named: 'functionName'),
+            arguments: any(named: 'arguments'),
+          ),
+        ).thenAnswer((_) async => {'found': true});
+
+        var sendCount = 0;
+        Stream<GenerateContentResponse> sendContentToModel(Content _) {
+          sendCount++;
+          if (sendCount == 1) {
+            return Stream.fromIterable([
+              _functionCallChunk(functionName, {'topic': '演奏会'}),
+            ]);
+          }
+
+          return Stream.fromIterable([_textChunk('演奏会は12月ヴィヴァ')]);
+        }
+
+        final responses = await service
+            .startMessageProcessing(
+              sendContentToModel: sendContentToModel,
+              message: message,
+              mode: ChatMode.plectrumSocietyMaster,
+            )
+            .toList();
+
+        expect(
+          responses.map((r) => r.content).toList(),
+          equals(['演奏会は12月ヴィヴァ']),
+        );
       });
     });
 

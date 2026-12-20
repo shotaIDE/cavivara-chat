@@ -64,5 +64,29 @@ void main() {
       expect(aiResponse.content, 'こんにちは！');
       expect(aiResponse.suggestedReplies, isEmpty);
     });
+
+    test('既定では返答テキストの破棄を指示しない', () {
+      const aiResponse = AiResponse(
+        content: 'こんにちは！',
+      );
+
+      expect(aiResponse.discardsPreviousContent, isFalse);
+    });
+
+    test('返答テキストの破棄の指示はJSONの入出力に含まれない', () {
+      const aiResponse = AiResponse(
+        content: 'こんにちは！',
+        discardsPreviousContent: true,
+      );
+
+      expect(aiResponse.toJson(), isNot(contains('discardsPreviousContent')));
+      expect(
+        AiResponse.fromJson({
+          'content': 'こんにちは！',
+          'discardsPreviousContent': true,
+        }).discardsPreviousContent,
+        isFalse,
+      );
+    });
   });
 }

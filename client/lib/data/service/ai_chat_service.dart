@@ -237,25 +237,41 @@ class AiChatService {
     final controller = StreamController<AiResponse>();
 
     unawaited(() async {
-      final responseStream = sendContentToModel(Content.text(message));
+      try {
+        final responseStream = sendContentToModel(Content.text(message));
 
-      final hasEmittedResponse = await _processResponseStream(
-        sendContentToModel: sendContentToModel,
-        responseStream: responseStream,
-        controller: controller,
-        mode: mode,
-      );
+        final hasEmittedResponse = await _processResponseStream(
+          sendContentToModel: sendContentToModel,
+          responseStream: responseStream,
+          controller: controller,
+          mode: mode,
+        );
 
-      // 回答のテキストが1文字も返らないことがある。出力トークンの上限に達した
-      // 場合などに起こり、そのままでは空の吹き出しが表示されてしまうため、
-      // エラーとして扱ってアプリが用意した文言を表示させる。
-      if (!hasEmittedResponse) {
-        _logger.warning('AIからの応答に表示できる内容が含まれていません');
+        // 回答のテキストが1文字も返らないことがある。出力トークンの上限に達した
+        // 場合などに起こり、そのままでは空の吹き出しが表示されてしまうため、
+        // エラーとして扱ってアプリが用意した文言を表示させる。
+        if (!hasEmittedResponse) {
+          _logger.warning('AIからの応答に表示できる内容が含まれていません');
 
-        controller.addError(const SendMessageException.noAnswer());
+          controller.addError(const SendMessageException.noAnswer());
+        }
       }
+      // 応答の処理は Exception を捕捉するが、Error は捕捉しない。ここで取り
+      // こぼすとストリームが閉じられず、画面が生成中のまま止まってしまうため、
+      // 想定外の失敗もまとめて捕捉してエラーとして送出する。
+      // ignore: avoid_catches_without_on_clauses
+      catch (e, stackTrace) {
+        _logger.severe('応答の処理で想定外の失敗が発生: $e');
 
-      await controller.close();
+        unawaited(errorReportService.recordError(e, stackTrace));
+
+        controller.addError(
+          SendMessageException.uncategorized(message: '$e'),
+        );
+      } finally {
+        // 成否にかかわらずストリームを閉じ、画面の生成中の表示を終わらせる
+        await controller.close();
+      }
     }());
 
     return controller.stream;
@@ -263,9 +279,9 @@ class AiChatService {
 
   /// 応答のストリームを処理し、返答テキストかエラーを送出する
   ///
-  /// 送出した場合は `true` を返す。関数呼び出しを挟んだ場合は、その後の応答まで
-  /// 含めて判定する。呼び出し元が「表示できる内容が何も返らなかった」ことを
-  /// 検知できるようにするため、戻り値で伝える。
+  /// 送出した場合は `true` を返す。関数呼び出しを挟んだ場合は、前置きを破棄した
+  /// うえでその後の応答だけで判定する。呼び出し元が「表示できる内容が何も
+  /// 返らなかった」ことを検知できるようにするため、戻り値で伝える。
   Future<bool> _processResponseStream({
     required SendContentToModel sendContentToModel,
     required Stream<GenerateContentResponse> responseStream,
@@ -299,8 +315,10 @@ class AiChatService {
       // まとめて実行する。
       final functionCalls = <FunctionCall>[];
 
-      // 送出済みのテキスト。空白だけの応答は表示しても空の吹き出しに見えるため、
-      // チャンクごとの有無ではなく、全体が空白のみかどうかで判定する。
+      // 送出済みのテキスト。次の2つの判断に使うが、見る観点が異なる。
+      //
+      // - 前置きを破棄させるか: 送出した文字があるか (空白も含む)
+      // - 表示できる内容が返ったか: 空白を除いて文字が残るか
       final emittedText = StringBuffer();
 
       await for (final chunk in responseStream) {
@@ -337,25 +355,36 @@ class AiChatService {
         }
       }
 
-      final hasEmittedText = emittedText.toString().trim().isNotEmpty;
-
       if (functionCalls.isNotEmpty) {
-        final hasEmittedAfterFunctionCalls = await _handleFunctionCalls(
+        // 関数呼び出しは、テキストとは別のチャンクで後から届くことがある。
+        // その場合は前置きを送出済みのため、破棄させてから関数の実行に進む。
+        //
+        // 空白だけのチャンクもすでに画面へ送出されており、残すと最終的な回答の
+        // 先頭に連結されてしまう。そのため破棄の要否は、表示できる文字があるか
+        // ではなく、送出した文字があるかで判断する。
+        if (emittedText.isNotEmpty) {
+          _logger.info('関数呼び出しの前に受信した前置きのテキストを破棄します');
+
+          controller.add(
+            const AiResponse(content: '', discardsPreviousContent: true),
+          );
+        }
+
+        // 前置きは破棄済みで画面には残らないため、表示できる内容が返ったか
+        // どうかは、関数の実行後の応答だけで判定する。
+        return _handleFunctionCalls(
           sendContentToModel: sendContentToModel,
           functionCalls: functionCalls,
           controller: controller,
           mode: mode,
           functionCallDepth: functionCallDepth,
         );
-
-        // 関数呼び出しより前に送出したテキストも送出済みの内容である。関数の
-        // 実行後に何も返らなかったとしても、表示済みの内容をエラーの文言で
-        // 置き換えないよう、両者を合わせて判定する。
-        return hasEmittedText || hasEmittedAfterFunctionCalls;
       }
 
       if (mode == ChatMode.plectrumSocietyMaster) {
-        return hasEmittedText;
+        // 空白だけの応答は表示しても空の吹き出しに見えるため、こちらは表示できる
+        // 文字があったかどうかで判定する
+        return emittedText.toString().trim().isNotEmpty;
       }
 
       // ストリーミング完了後、JSONをパースしてAiResponseを送信
