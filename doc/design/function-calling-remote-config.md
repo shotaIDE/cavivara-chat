@@ -371,7 +371,7 @@ for (final functionCall in functionCalls) {
 await _processResponseStream(
   chatSession: chatSession,
   responseStream: chatSession.sendMessageStream(
-    Content.functionResponses(functionResponses),
+    Content.multi(functionResponses),
   ),
   controller: controller,
   mode: mode,
@@ -379,7 +379,9 @@ await _processResponseStream(
 );
 ```
 
-`Content.functionResponses(Iterable<FunctionResponse>)` は firebase_ai が提供しており、SDK 自身の自動 Function Calling 実装（`chat.dart`）も全関数の結果を 1 つの `Content` にまとめて送信している。これに合わせることで、`functionCallDepth` も「1 ターン = 1 加算」として意図どおりに機能する。
+SDK 自身の自動 Function Calling 実装（`chat.dart`）も全関数の結果を 1 つの `Content` にまとめて送信している。これに合わせることで、`functionCallDepth` も「1 ターン = 1 加算」として意図どおりに機能する。
+
+関数の結果をまとめる `Content` は、**`Content.functionResponses` ではなく `Content.multi` で作る**。`Content.functionResponses` は `function` ロールを付けるが、本アプリが使う Gemini Developer API（`FirebaseAI.googleAI()`）は `user` と `model` のロールしか受け付けず、`Role 'function' is not supported.` というエラーで送信が失敗する。`Content.multi` は同じ `Part` の並びを `user` ロールで送る。送信した `Content` は `ChatSession` の会話履歴にそのまま残るため、`function` ロールを一度でも混ぜると、以降の送信もすべて同じエラーで失敗する点にも注意する。
 
 並行 Function Calling は、1 つのチャンクに複数の `functionCall` が含まれる場合と、複数のチャンクに分かれて届く場合の両方があり得る。そのため関数呼び出しは応答ストリーム全体から収集し、ストリームの完了後にまとめて実行する。
 
@@ -433,7 +435,8 @@ Remote Config の生値は `functionCallingConfigJsonProvider` のオーバー�
 `AiChatService` の以下の挙動は、`GenerativeModel` および `ChatSession` の生成に `FirebaseAI` の初期化が必要で、単体テストからは検証できない。実機での動作確認、およびコードレビューで担保する。
 
 - `toolInstruction` がシステムプロンプトに付与される（空の場合は追記されない）
-- 複数の `functionCall` が返った場合に、全関数を実行して 1 通の `Content.functionResponses` で返し、応答テキストが重複して流れない
+- 複数の `functionCall` が返った場合に、全関数を実行して 1 通の `Content` で返し、応答テキストが重複して流れない
+- 関数の結果を返す `Content` のロールが `user` である（`function` ロールは Gemini Developer API に拒否される）
 - 複数関数のうち 1 つが失敗しても、残りの関数の結果とエラー内容が一緒に返る
 - `functionCallDepth` が 1 ターンあたり 1 だけ増える
 
