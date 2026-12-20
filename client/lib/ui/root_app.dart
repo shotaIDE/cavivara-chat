@@ -10,6 +10,7 @@ import 'package:house_worker/data/definition/flavor.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
 import 'package:house_worker/ui/app_initial_route.dart';
 import 'package:house_worker/ui/component/animated_cavivara.dart';
+import 'package:house_worker/ui/component/app_route_observer.dart';
 import 'package:house_worker/ui/component/app_theme.dart';
 import 'package:house_worker/ui/component/cat_fur_bubble_painter.dart';
 import 'package:house_worker/ui/component/heads_up_notification_overlay.dart';
@@ -132,6 +133,7 @@ class _RootAppState extends ConsumerState<RootApp> {
 
     final navigatorObservers = <NavigatorObserver>[
       FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance),
+      appRouteObserver,
     ];
 
     return MaterialApp(

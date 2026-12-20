@@ -154,11 +154,17 @@ class YearEndEventPresenter extends _$YearEndEventPresenter {
 
   @override
   void build() {
-    // 付与処理の途中（await後）にリポジトリが破棄されないよう、依存関係として
-    // 監視し、このプロバイダーの生存期間中はリポジトリを保持する。
+    // 付与処理の途中（await後）にリポジトリが破棄されないよう、購読して
+    // このプロバイダーの生存期間中はリポジトリを保持する。
+    //
+    // `watch` ではなく `listen` を使う。`watch` だと、バッジやVPを保存した
+    // 瞬間にこのプロバイダー自身が再構築され、`_award` で取得した
+    // `KeepAliveLink` が解除されて自動破棄が有効に戻ってしまう。呼び出し元は
+    // `read` のみで監視していないため、後続の相棒バッジの付与や祝福が失われる。
+    // `listen` は再構築を起こさずに相手を保持できる。
     ref
-      ..watch(earnedBadgesRepositoryProvider)
-      ..watch(vivaPointRepositoryProvider);
+      ..listen(earnedBadgesRepositoryProvider, (_, _) {})
+      ..listen(vivaPointRepositoryProvider, (_, _) {});
   }
 
   /// メッセージ送信を契機にバッジの獲得条件を判定し、満たしていれば付与する。
