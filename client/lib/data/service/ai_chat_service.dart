@@ -330,13 +330,18 @@ class AiChatService {
       }
 
       if (functionCalls.isNotEmpty) {
-        return _handleFunctionCalls(
+        final hasEmittedAfterFunctionCalls = await _handleFunctionCalls(
           chatSession: chatSession,
           functionCalls: functionCalls,
           controller: controller,
           mode: mode,
           functionCallDepth: functionCallDepth,
         );
+
+        // 関数呼び出しより前に送出したテキストも送出済みの内容である。関数の
+        // 実行後に何も返らなかったとしても、表示済みの内容をエラーの文言で
+        // 置き換えないよう、両者を合わせて判定する。
+        return hasEmittedText || hasEmittedAfterFunctionCalls;
       }
 
       if (mode == ChatMode.plectrumSocietyMaster) {
@@ -362,6 +367,12 @@ class AiChatService {
           'suggestedReplies=${aiResponse.suggestedReplies}',
         );
 
+        // 返答テキストが空の場合、送出しても空の吹き出しが残るだけのため、
+        // 何も送出していないものとして扱う
+        if (aiResponse.content.isEmpty) {
+          return false;
+        }
+
         // パースしたAiResponseを送信
         controller.add(aiResponse);
       } on Exception catch (e, stackTrace) {
@@ -370,6 +381,10 @@ class AiChatService {
 
         // パースに失敗した場合、正規表現でcontentフィールドの抽出を試みる
         final extractedContent = extractContentFromJson(fullJsonText);
+        if (extractedContent.isEmpty) {
+          return false;
+        }
+
         controller.add(
           AiResponse(content: extractedContent),
         );
