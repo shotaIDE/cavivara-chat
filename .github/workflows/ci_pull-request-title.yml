@@ -11,7 +11,10 @@ on:
       - synchronize
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
+  # `github.head_ref` はフォークのリポジトリ名を含まないため、別々のフォークから
+  # 同名ブランチで PR が開かれるとグループが衝突し、一方が他方の必須チェックを
+  # キャンセルしてしまう。PR 番号で分ける。
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -19,6 +22,8 @@ jobs:
     name: Validate pull request title
     permissions:
       contents: read
+      # 現在のタイトルを Pull Requests API から取得するために必要。
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,7 +31,7 @@ jobs:
       # Node.js はランナーに同梱されているものを使い、外部のパッケージには依存しない。
       - name: Test the validation script
         run: node --test ".github/scripts/*.test.cjs"
-      # タイトルはワークフローの式ではなく `context` から読み取る。
+      # タイトルはワークフローの式ではなく API から読み取る。
       # 誰でも編集できる外部入力を `run` へ展開しないので、
       # コマンドインジェクションの余地がない。
       - name: Validate pull request title
@@ -34,4 +39,4 @@ jobs:
         with:
           script: |
             const { run } = require('./.github/scripts/validate-pr-title.cjs')
-            await run({ core, context })
+            await run({ core, context, github })

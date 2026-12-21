@@ -176,18 +176,34 @@ function buildReport(title, result) {
 /**
  * actions/github-script から呼ばれる入口。
  *
- * タイトルはワークフローの式ではなく `context` から読み取る。
- * 誰でも編集できる外部入力を `run` へ展開しないことで、
- * コマンドインジェクションの余地をなくしている。
+ * タイトルはワークフローの式ではなく API から読み取る。誰でも編集できる外部入力を
+ * `run` へ展開しないことで、コマンドインジェクションの余地をなくしている。
  *
- * @param {{ core: object, context: object }} args
+ * @param {{ core: object, context: object, github: object }} args
  * @returns {Promise<void>}
  */
-async function run({ core, context }) {
-  const title = context.payload?.pull_request?.title;
+async function run({ core, context, github }) {
+  const number = context.payload?.pull_request?.number;
+
+  if (typeof number !== 'number') {
+    core.setFailed('イベントのペイロードにプルリクエストが含まれていません。');
+    return;
+  }
+
+  // `context.payload` はイベントが発生した時点の内容で固定される。過去の実行を
+  // 再実行すると古いタイトルを検証してしまい、非準拠に変更した後でも成功した
+  // 実行を再実行すれば成功ステータスを上書きできてしまう。
+  // それを防ぐため、現在のタイトルを API から取得する。
+  const { data: pullRequest } = await github.rest.pulls.get({
+    owner: context.repo.owner,
+    repo: context.repo.repo,
+    pull_number: number,
+  });
+
+  const title = pullRequest.title;
 
   if (typeof title !== 'string') {
-    core.setFailed('イベントのペイロードにプルリクエストのタイトルが含まれていません。');
+    core.setFailed('プルリクエストのタイトルを取得できませんでした。');
     return;
   }
 

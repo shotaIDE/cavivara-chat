@@ -119,11 +119,36 @@ test('文字列以外を渡しても例外を投げない', () => {
   }
 });
 
+/** actions/github-script が渡す `github` の、このスクリプトが使う部分だけの代役 */
+function createGithubStub(title) {
+  const record = { requests: [] };
+
+  return {
+    record,
+    rest: {
+      pulls: {
+        async get(parameters) {
+          record.requests.push(parameters);
+          return { data: { title } };
+        },
+      },
+    },
+  };
+}
+
+/** `context` の代役。`payload` のタイトルは API のものと区別できるようにしておく。 */
+function createContext(number, payloadTitle = 'feat: ペイロードに載っている古いタイトル') {
+  return {
+    repo: { owner: 'shotaIDE', repo: 'cavivara-chat' },
+    payload: { pull_request: { number, title: payloadTitle } },
+  };
+}
+
 test('run は準拠したタイトルで失敗させず、サマリーを書き出す', async () => {
   const core = createCoreStub();
-  const context = { payload: { pull_request: { title: 'feat(client): 新機能を追加する' } } };
+  const github = createGithubStub('feat(client): 新機能を追加する');
 
-  await run({ core, context });
+  await run({ core, context: createContext(556), github });
 
   assert.deepEqual(core.record.failures, []);
   assert.equal(core.record.summaryWritten, true);
@@ -132,11 +157,9 @@ test('run は準拠したタイトルで失敗させず、サマリーを書き�
 
 test('run は準拠していないタイトルで失敗させ、理由を注釈に出す', async () => {
   const core = createCoreStub();
-  const context = {
-    payload: { pull_request: { title: '[#546]fix(chat): 問題を修正' } },
-  };
+  const github = createGithubStub('[#546]fix(chat): 問題を修正');
 
-  await run({ core, context });
+  await run({ core, context: createContext(556), github });
 
   assert.equal(core.record.failures.length, 1);
   assert.ok(core.record.failures[0].includes('Issue 番号'));
@@ -146,11 +169,31 @@ test('run は準拠していないタイトルで失敗させ、理由を注釈�
   assert.ok(core.record.summary.includes('❌'));
 });
 
+test('run はペイロードではなく API から取得したタイトルを検証する', async () => {
+  // 過去の実行を再実行すると `context.payload` は古いタイトルを持つ。
+  // そのタイトルで判定すると、非準拠に変更した後でも成功ステータスを
+  // 上書きできてしまうため、API の内容を使う。
+  const core = createCoreStub();
+  const github = createGithubStub('doc: API から取得した非準拠のタイトル');
+  const context = createContext(556, 'feat: ペイロードに載っている準拠したタイトル');
+
+  await run({ core, context, github });
+
+  assert.equal(core.record.failures.length, 1);
+  assert.ok(core.record.failures[0].includes('`docs`'));
+  assert.deepEqual(github.record.requests, [
+    { owner: 'shotaIDE', repo: 'cavivara-chat', pull_number: 556 },
+  ]);
+});
+
 test('run はペイロードにプルリクエストがなければ失敗させる', async () => {
   const core = createCoreStub();
+  const github = createGithubStub('feat: 呼ばれないはずのタイトル');
 
-  await run({ core, context: { payload: {} } });
+  await run({ core, context: { repo: {}, payload: {} }, github });
 
   assert.equal(core.record.failures.length, 1);
   assert.ok(core.record.failures[0].includes('ペイロード'));
+  // API を呼ぶ前に打ち切る。
+  assert.deepEqual(github.record.requests, []);
 });
