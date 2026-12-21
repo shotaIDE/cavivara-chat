@@ -372,7 +372,7 @@ class AiChatService {
 
         // 前置きは破棄済みで画面には残らないため、表示できる内容が返ったか
         // どうかは、関数の実行後の応答だけで判定する。
-        return _handleFunctionCalls(
+        return await _handleFunctionCalls(
           sendContentToModel: sendContentToModel,
           functionCalls: functionCalls,
           controller: controller,
