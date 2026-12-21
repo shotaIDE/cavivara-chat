@@ -5,10 +5,13 @@ publish_to: "none"
 version: 1.0.0+11
 
 environment:
-  # Flutter 3.44に上げると、CrashlyticsのdSYMアップロードに失敗するため、
-  # Flutter 3.41を維持している。
+  # Swift Package Manager を有効にしていると、Crashlytics の dSYM アップロードに
+  # 失敗する事象が報告されている。Flutter を更新する際は、リリースビルドで
+  # dSYM がアップロードできることを確認する。
   # https://github.com/invertase/flutterfire_cli/issues/428
-  sdk: 3.14.4
+  # Dart のバージョンは Flutter SDK に同梱されるものに合わせる。
+  # Flutter 3.50.3 には Dart 3.14.3 が同梱されている。
+  sdk: 3.14.3
 
 dependencies:
   # ライブラリが Flutter SDK によって固定されているため、バージョンを指定しない
