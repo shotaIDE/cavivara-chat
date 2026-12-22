@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/chat_bubble_design.dart';
 import 'package:house_worker/ui/component/cat_fur_bubble_painter.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension ChatBubbleDesignExtension on ChatBubbleDesign {
   String get displayName {

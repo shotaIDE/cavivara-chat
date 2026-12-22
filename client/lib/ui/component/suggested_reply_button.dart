@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 個々のサジェストボタンを表示するWidget
 class SuggestedReplyButton extends StatelessWidget {

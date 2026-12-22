@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 称号の獲得が有効化されていないことを伝えるダイアログ
 ///

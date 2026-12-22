@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/definition/app_feature.dart';
 import 'package:house_worker/data/definition/flavor.dart';
@@ -18,6 +16,7 @@ import 'package:house_worker/ui/feature/auth/login_screen.dart';
 import 'package:house_worker/ui/feature/home/home_screen.dart';
 import 'package:house_worker/ui/feature/update/update_app_screen.dart';
 import 'package:house_worker/ui/root_presenter.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RootApp extends ConsumerStatefulWidget {
   const RootApp({super.key});
@@ -86,11 +85,7 @@ class _RootAppState extends ConsumerState<RootApp> {
         title: 'カヴィヴァラチャット',
         theme: getLightTheme(),
         darkTheme: getDarkTheme(),
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [
           Locale('ja', 'JP'),
         ],
@@ -151,11 +146,7 @@ class _RootAppState extends ConsumerState<RootApp> {
       },
       theme: getLightTheme(),
       darkTheme: getDarkTheme(),
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [
         Locale('ja', 'JP'),
       ],

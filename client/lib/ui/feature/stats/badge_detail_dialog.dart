@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/ui/component/app_badge_extension.dart';
 import 'package:house_worker/ui/component/app_badge_icon.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// バッジ詳細ダイアログ
 class BadgeDetailDialog extends StatelessWidget {

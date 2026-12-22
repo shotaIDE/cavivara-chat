@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 Color signInWithAppleBackgroundColor(BuildContext context) {
   return Theme.of(context).brightness == Brightness.light

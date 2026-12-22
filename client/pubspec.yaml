@@ -44,6 +44,9 @@ dependencies:
   google_sign_in: 7.2.0
   in_app_review: 2.0.12
   logging: 1.3.0
+  # Flutter 3.47 以降、package:flutter/material.dart は非推奨となり、
+  # Material のウィジェットは material_ui パッケージに移動した。
+  material_ui: 1.14.0
   mobile_scanner: 7.4.0
   package_info_plus: 10.2.1
   purchases_flutter: 10.10.1

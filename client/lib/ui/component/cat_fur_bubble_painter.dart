@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 角丸吹き出しに猫毛様式の毛束（ストランド）を生やす [CustomPainter]。
 ///
@@ -981,8 +981,7 @@ enum _Corner {
   topLeft,
   topRight,
   bottomRight,
-  bottomLeft
-  ;
+  bottomLeft;
 
   bool get isLeft => this == _Corner.topLeft || this == _Corner.bottomLeft;
   bool get isTop => this == _Corner.topLeft || this == _Corner.topRight;

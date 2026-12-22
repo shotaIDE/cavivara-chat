@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/data/model/supporter_title.dart';
 import 'package:house_worker/ui/component/cavivara_avatar.dart';
 import 'package:house_worker/ui/component/support_plan_extension.dart';
 import 'package:house_worker/ui/feature/settings/supporter_title_badge.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 応援感謝ダイアログ
 class ThankYouDialog extends StatelessWidget {
