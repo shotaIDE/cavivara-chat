@@ -4,6 +4,7 @@ import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
+import 'package:house_worker/data/model/year_end_event_stage.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/error_report_service.dart';
@@ -42,24 +43,24 @@ final Set<AppBadge> _yearEndEventBadges = {
 
 /// 現在開催中の年末年始イベントの期間を返すプロバイダー。
 ///
-/// どちらの期間も開催していない場合は null を返す。
+/// バッジを獲得できる期間でない場合 (開催前・開催後・未設定) は null を返す。
 ///
-/// イベント機能の経路はすべてこのプロバイダーを通し、Remote Config のフラグを
-/// 個々の画面やプレゼンターから直接読まない。「機能を有効にするまで一般ユーザーに
-/// 影響しない」ことを確認すべき箇所を 1 箇所に集約するためである。
+/// バッジとVPの付与に関わる経路はすべてこのプロバイダーを通し、段階を個々の
+/// プレゼンターから直接読まない。「機能を有効にするまで一般ユーザーに影響しない」
+/// ことを確認すべき箇所を 1 箇所に集約するためである。
 ///
-/// 運用ミスで両方のフラグが true になった場合は、より後の期間である年明けを
-/// 優先する。年をまたいだ後に年の瀬のバッジを配ることになる事態を避けるため。
+/// 段階は排他的な 1 つの値として設定されるため、年の瀬と年明けが同時に開催中に
+/// なることはない。期間ごとに独立したフラグを持っていたときに必要だった、両方が
+/// 有効な場合の優先順位は不要になった。
 @riverpod
 YearEndEventPhase? currentYearEndEventPhase(Ref ref) {
-  if (ref.watch(enableNewYearEvent2027Provider)) {
-    return YearEndEventPhase.newYear;
-  }
-  if (ref.watch(enableYearEndEvent2026Provider)) {
-    return YearEndEventPhase.yearEnd;
-  }
+  final stage = ref.watch(yearEndEventStage2026To2027Provider);
 
-  return null;
+  return switch (stage) {
+    YearEndEventStage.yearEnd => YearEndEventPhase.yearEnd,
+    YearEndEventStage.newYear => YearEndEventPhase.newYear,
+    YearEndEventStage.upcoming || YearEndEventStage.ended || null => null,
+  };
 }
 
 /// 開催中の期間に、これから獲得できる年末年始イベントのバッジ。
@@ -104,39 +105,46 @@ Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async {
 /// アプリ内に表示する年末年始イベントの案内。
 ///
 /// 何も表示しない場合は null を返す。開催前は予告を、開催中はこれから獲得できる
-/// バッジの案内を返す。予告と案内はそれぞれ別のフラグで公開を制御する。開催を
-/// 制御するフラグとも独立しているため、開催の前に予告だけを出す、開催を始めてから
-/// 案内を出す、といった調整を運用で行える。
+/// バッジの案内を返す。段階は排他的であるため、予告と案内が同時に出ることはない。
+///
+/// 予告は段階そのもので公開を決め、開催中の案内は段階に加えて案内の公開フラグで
+/// 決める。開催前は予告を出すこと自体が目的であり、段階の設定がそのまま公開の
+/// 意思表示になる。一方、開催中はバッジの付与という別の目的があるため、案内を
+/// 出すかどうかを独立して決められる必要がある。
 ///
 /// ドロワーの印も業績画面のカードも、このプロバイダーの戻り値だけで表示を決める。
-/// 表示可否と種別の判断が 1 箇所に集まり、予告と案内が同時に出てしまう事態を
-/// 避けられる。
+/// 表示可否と種別の判断が 1 箇所に集まり、片方だけ出てしまう事態を避けられる。
 @riverpod
 Future<YearEndEventGuide?> yearEndEventGuide(Ref ref) async {
-  final phase = ref.watch(currentYearEndEventPhaseProvider);
+  final stage = ref.watch(yearEndEventStage2026To2027Provider);
 
-  if (phase == null) {
-    // 開催していない間だけ予告を出す。開催中に予告が残らないよう、開催の判定を
-    // 予告のフラグより先に行う。
-    if (!ref.watch(enableYearEndEventPreview2026To2027Provider)) {
-      return null;
-    }
+  return switch (stage) {
+    YearEndEventStage.upcoming => _upcomingGuide(ref),
+    YearEndEventStage.yearEnd ||
+    YearEndEventStage.newYear => _ongoingGuide(ref),
+    YearEndEventStage.ended || null => null,
+  };
+}
 
-    final earnedBadges = await ref.watch(earnedBadgesRepositoryProvider.future);
+/// 開催前の予告を返す。出さない場合は null を返す。
+Future<YearEndEventGuide?> _upcomingGuide(Ref ref) async {
+  final earnedBadges = await ref.watch(earnedBadgesRepositoryProvider.future);
 
-    // すでにこのイベントのバッジを持っている人には予告を出さない。その人にとって
-    // イベントはすでに始まっているため、「これから開催」は事実と食い違う。終了後に
-    // 予告のフラグを戻し忘れた場合に、参加した人へ誤った案内が出ることも防げる。
-    final hasAnyEventBadge = earnedBadges.any(
-      (earnedBadge) => _yearEndEventBadges.contains(earnedBadge.badge),
-    );
-    if (hasAnyEventBadge) {
-      return null;
-    }
-
-    return const YearEndEventGuide.upcoming();
+  // すでにこのイベントのバッジを持っている人には予告を出さない。その人にとって
+  // イベントはすでに始まっているため、「これから開催」は事実と食い違う。終了時に
+  // 段階を開催後へ切り替え忘れた場合に、参加した人へ誤った案内が出ることも防げる。
+  final hasAnyEventBadge = earnedBadges.any(
+    (earnedBadge) => _yearEndEventBadges.contains(earnedBadge.badge),
+  );
+  if (hasAnyEventBadge) {
+    return null;
   }
 
+  return const YearEndEventGuide.upcoming();
+}
+
+/// 開催中の案内を返す。出さない場合は null を返す。
+Future<YearEndEventGuide?> _ongoingGuide(Ref ref) async {
   if (!ref.watch(enableYearEndEventGuide2026To2027Provider)) {
     return null;
   }

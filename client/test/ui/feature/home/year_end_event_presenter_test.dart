@@ -4,6 +4,7 @@ import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
+import 'package:house_worker/data/model/year_end_event_stage.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
@@ -13,21 +14,17 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// Remote Config は Firebase の初期化を必要とするため、単体テストでは値を上書きする。
+///
+/// [stage] が null の場合は、Remote Config にパラメーターを設定していない状態を表す。
 ProviderContainer createContainer({
-  bool enableYearEnd = false,
-  bool enableNewYear = false,
+  YearEndEventStage? stage,
   bool enableGuide = false,
-  bool enablePreview = false,
 }) {
   return ProviderContainer(
     overrides: [
-      enableYearEndEvent2026Provider.overrideWith((_) => enableYearEnd),
-      enableNewYearEvent2027Provider.overrideWith((_) => enableNewYear),
+      yearEndEventStage2026To2027Provider.overrideWith((_) => stage),
       enableYearEndEventGuide2026To2027Provider.overrideWith(
         (_) => enableGuide,
-      ),
-      enableYearEndEventPreview2026To2027Provider.overrideWith(
-        (_) => enablePreview,
       ),
     ],
   );
@@ -41,15 +38,22 @@ void main() {
   });
 
   group('currentYearEndEventPhase', () {
-    test('どちらのフラグも無効な場合は null を返すこと', () {
+    test('段階が未設定の場合は null を返すこと', () {
       final container = createContainer();
       addTearDown(container.dispose);
 
       expect(container.read(currentYearEndEventPhaseProvider), isNull);
     });
 
-    test('年の瀬のフラグのみ有効な場合は年の瀬を返すこと', () {
-      final container = createContainer(enableYearEnd: true);
+    test('開催前の場合は null を返すこと', () {
+      final container = createContainer(stage: YearEndEventStage.upcoming);
+      addTearDown(container.dispose);
+
+      expect(container.read(currentYearEndEventPhaseProvider), isNull);
+    });
+
+    test('年の瀬の場合は年の瀬を返すこと', () {
+      final container = createContainer(stage: YearEndEventStage.yearEnd);
       addTearDown(container.dispose);
 
       expect(
@@ -58,8 +62,8 @@ void main() {
       );
     });
 
-    test('年明けのフラグのみ有効な場合は年明けを返すこと', () {
-      final container = createContainer(enableNewYear: true);
+    test('年明けの場合は年明けを返すこと', () {
+      final container = createContainer(stage: YearEndEventStage.newYear);
       addTearDown(container.dispose);
 
       expect(
@@ -68,17 +72,11 @@ void main() {
       );
     });
 
-    test('両方のフラグが有効な場合は年明けを優先すること', () {
-      final container = createContainer(
-        enableYearEnd: true,
-        enableNewYear: true,
-      );
+    test('開催後の場合は null を返すこと', () {
+      final container = createContainer(stage: YearEndEventStage.ended);
       addTearDown(container.dispose);
 
-      expect(
-        container.read(currentYearEndEventPhaseProvider),
-        YearEndEventPhase.newYear,
-      );
+      expect(container.read(currentYearEndEventPhaseProvider), isNull);
     });
   });
 
@@ -107,7 +105,7 @@ void main() {
     late ProviderContainer container;
 
     setUp(() {
-      container = createContainer(enableYearEnd: true);
+      container = createContainer(stage: YearEndEventStage.yearEnd);
     });
 
     tearDown(() {
@@ -175,7 +173,7 @@ void main() {
     late ProviderContainer container;
 
     setUp(() {
-      container = createContainer(enableNewYear: true);
+      container = createContainer(stage: YearEndEventStage.newYear);
     });
 
     tearDown(() {
@@ -355,7 +353,7 @@ void main() {
     });
 
     test('年の瀬の期間は、その期間のバッジのみを返すこと', () async {
-      final container = createContainer(enableYearEnd: true);
+      final container = createContainer(stage: YearEndEventStage.yearEnd);
       addTearDown(container.dispose);
 
       expect(
@@ -365,7 +363,7 @@ void main() {
     });
 
     test('獲得済みのバッジは返さないこと', () async {
-      final container = createContainer(enableYearEnd: true);
+      final container = createContainer(stage: YearEndEventStage.yearEnd);
       addTearDown(container.dispose);
 
       await earn(container, AppBadge.yearEnd2026);
@@ -378,7 +376,7 @@ void main() {
 
     test('年明けの期間に年の瀬のバッジが未獲得なら、相棒バッジは返さないこと', () async {
       // 今の期間では条件を満たしようがないため、取り逃しを見せないようにする。
-      final container = createContainer(enableNewYear: true);
+      final container = createContainer(stage: YearEndEventStage.newYear);
       addTearDown(container.dispose);
 
       expect(
@@ -388,7 +386,7 @@ void main() {
     });
 
     test('年明けの期間に年の瀬のバッジを獲得済みなら、相棒バッジも返すこと', () async {
-      final container = createContainer(enableNewYear: true);
+      final container = createContainer(stage: YearEndEventStage.newYear);
       addTearDown(container.dispose);
 
       await earn(container, AppBadge.yearEnd2026);
@@ -400,7 +398,7 @@ void main() {
     });
 
     test('すべて獲得済みなら空を返すこと', () async {
-      final container = createContainer(enableNewYear: true);
+      final container = createContainer(stage: YearEndEventStage.newYear);
       addTearDown(container.dispose);
 
       await earn(container, AppBadge.yearEnd2026);
@@ -422,7 +420,7 @@ void main() {
     }
 
     // 機能を有効にするまで一般ユーザーに何も出ないことを保証する回帰テスト。
-    test('すべてのフラグが無効なら null を返すこと', () async {
+    test('段階が未設定なら null を返すこと', () async {
       final container = createContainer();
       addTearDown(container.dispose);
 
@@ -430,14 +428,25 @@ void main() {
     });
 
     test('案内の公開が無効なら、開催中でも null を返すこと', () async {
-      final container = createContainer(enableYearEnd: true);
+      final container = createContainer(stage: YearEndEventStage.yearEnd);
       addTearDown(container.dispose);
 
       expect(await container.read(yearEndEventGuideProvider.future), isNull);
     });
 
-    test('案内の公開が有効でも、開催していなければ開催中の案内を返さないこと', () async {
+    test('案内の公開が有効でも、段階が未設定なら null を返すこと', () async {
       final container = createContainer(enableGuide: true);
+      addTearDown(container.dispose);
+
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
+    });
+
+    test('案内の公開が有効でも、開催後なら null を返すこと', () async {
+      // 終了後は案内も予告も出さない。取り逃しを突きつけないため。
+      final container = createContainer(
+        stage: YearEndEventStage.ended,
+        enableGuide: true,
+      );
       addTearDown(container.dispose);
 
       expect(await container.read(yearEndEventGuideProvider.future), isNull);
@@ -445,7 +454,7 @@ void main() {
 
     test('開催中かつ案内の公開が有効なら、獲得できるバッジとともに開催中の案内を返すこと', () async {
       final container = createContainer(
-        enableYearEnd: true,
+        stage: YearEndEventStage.yearEnd,
         enableGuide: true,
       );
       addTearDown(container.dispose);
@@ -460,7 +469,7 @@ void main() {
 
     test('開催中かつ案内の公開が有効でも、獲得できるバッジが残っていなければ null を返すこと', () async {
       final container = createContainer(
-        enableYearEnd: true,
+        stage: YearEndEventStage.yearEnd,
         enableGuide: true,
       );
       addTearDown(container.dispose);
@@ -470,8 +479,8 @@ void main() {
       expect(await container.read(yearEndEventGuideProvider.future), isNull);
     });
 
-    test('予告の公開が有効で、開催していなければ予告を返すこと', () async {
-      final container = createContainer(enablePreview: true);
+    test('開催前なら予告を返すこと', () async {
+      final container = createContainer(stage: YearEndEventStage.upcoming);
       addTearDown(container.dispose);
 
       expect(
@@ -480,36 +489,23 @@ void main() {
       );
     });
 
-    test('予告の公開が有効でも、開催中なら予告を返さないこと', () async {
-      // 開催中は開催中の案内が出る。案内の公開が無効なら何も出ない。
+    test('開催前なら、案内の公開が有効でも予告を返すこと', () async {
+      // 案内の公開フラグは開催中の案内にのみ掛かり、予告の表示には影響しない。
       final container = createContainer(
-        enableYearEnd: true,
-        enablePreview: true,
-      );
-      addTearDown(container.dispose);
-
-      expect(await container.read(yearEndEventGuideProvider.future), isNull);
-    });
-
-    test('予告と案内の公開がともに有効で開催中なら、開催中の案内を返すこと', () async {
-      final container = createContainer(
-        enableYearEnd: true,
+        stage: YearEndEventStage.upcoming,
         enableGuide: true,
-        enablePreview: true,
       );
       addTearDown(container.dispose);
 
       expect(
         await container.read(yearEndEventGuideProvider.future),
-        const YearEndEventGuide.ongoing(
-          obtainableBadges: [AppBadge.yearEnd2026],
-        ),
+        const YearEndEventGuide.upcoming(),
       );
     });
 
     test('イベントのバッジを獲得済みなら、予告を返さないこと', () async {
       // 参加した人にとって「これから開催」は事実と食い違うため、予告は出さない。
-      final container = createContainer(enablePreview: true);
+      final container = createContainer(stage: YearEndEventStage.upcoming);
       addTearDown(container.dispose);
 
       await earn(container, AppBadge.yearEnd2026);
@@ -518,7 +514,7 @@ void main() {
     });
 
     test('イベント以外のバッジを獲得済みでも、予告を返すこと', () async {
-      final container = createContainer(enablePreview: true);
+      final container = createContainer(stage: YearEndEventStage.upcoming);
       addTearDown(container.dispose);
 
       await earn(container, AppBadge.firstLaunch);

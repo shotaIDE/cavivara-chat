@@ -257,32 +257,46 @@
   <ul>
     <li>開催前の予告と開催中の案内が、それぞれ何を見せて何を見せないか</li>
     <li>文言に<a href="../requirement/year-end-and-new-year-event.md">配慮方針</a>の禁止語が含まれていないこと (ページ下部で自動判定)</li>
-    <li>フラグの組み合わせごとに、何が表示されるか</li>
+    <li>段階ごとに、何が表示されるか</li>
   </ul>
 </div>
 
-<h2>フラグと表示の対応</h2>
+<h2>段階と表示の対応</h2>
+
+<p class="lead">
+  イベントの進行は、開催前・年の瀬・年明け・開催後の 4 つの段階で表す。4 つは互いに排他であり、Remote Config の 1 つのパラメーター (<code>yearEndEventStage2026To2027</code>) で切り替える。開催中の案内の公開だけは別のフラグ (<code>enableYearEndEventGuide2026To2027</code>) で制御する。
+</p>
 
 <div class="table-scroll">
 <table>
   <thead>
     <tr>
-      <th>開催 (年の瀬 / 年明け)</th>
-      <th>予告の公開</th>
+      <th>段階</th>
+      <th>設定する値</th>
       <th>案内の公開</th>
       <th>イベントのバッジ</th>
       <th>表示されるもの</th>
     </tr>
   </thead>
   <tbody>
-    <tr><td><code>false</code></td><td><code>false</code></td><td>―</td><td>―</td><td>何も表示しない</td></tr>
-    <tr><td><code>false</code></td><td><code>true</code></td><td>―</td><td>未獲得</td><td><b>開催予定のイベント</b> + 「イベント開催予定」の印</td></tr>
-    <tr><td><code>false</code></td><td><code>true</code></td><td>―</td><td>獲得済み</td><td>何も表示しない</td></tr>
-    <tr><td><code>true</code></td><td>―</td><td><code>false</code></td><td>―</td><td>何も表示しない</td></tr>
-    <tr><td><code>true</code></td><td>―</td><td><code>true</code></td><td>獲得できるものが残っている</td><td><b>開催中のイベント</b> + 「イベント開催中」の印</td></tr>
-    <tr><td><code>true</code></td><td>―</td><td><code>true</code></td><td>すべて獲得済み</td><td>何も表示しない</td></tr>
+    <tr><td>未設定</td><td>―</td><td>―</td><td>―</td><td>何も表示しない</td></tr>
+    <tr><td>開催前</td><td><code>upcoming</code></td><td>―</td><td>未獲得</td><td><b>開催予定のイベント</b> + 「イベント開催予定」の印</td></tr>
+    <tr><td>開催前</td><td><code>upcoming</code></td><td>―</td><td>獲得済み</td><td>何も表示しない</td></tr>
+    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td><code>false</code></td><td>―</td><td>何も表示しない (バッジの付与は行われる)</td></tr>
+    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td><code>true</code></td><td>獲得できるものが残っている</td><td><b>開催中のイベント</b> + 「イベント開催中」の印</td></tr>
+    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td><code>true</code></td><td>すべて獲得済み</td><td>何も表示しない</td></tr>
+    <tr><td>開催後</td><td><code>ended</code></td><td>―</td><td>―</td><td>何も表示しない</td></tr>
   </tbody>
 </table>
+</div>
+
+<div class="note">
+  <strong>開催前の予告は段階そのものが公開の切り替えになる</strong>
+  <ul>
+    <li>開催前は予告を出すこと自体が目的のため、段階を <code>upcoming</code> にすることがそのまま公開の意思表示になる</li>
+    <li>開催中はバッジの付与という別の目的があるため、案内を出すかどうかを独立して決められるようにしている</li>
+    <li>終了時は段階を <code>ended</code> にする。<code>upcoming</code> のまま放置すると、終わったイベントの予告が再び表示される</li>
+  </ul>
 </div>
 
 <h2>業績画面</h2>
@@ -290,7 +304,7 @@
 <div class="case">
   <div class="case-head">
     <span class="case-title">開催前 — 予告</span>
-    <span class="case-flag">開催 false / 予告 true</span>
+    <span class="case-flag">段階: upcoming</span>
   </div>
   <div class="case-body">
     <div>
@@ -322,7 +336,7 @@
 <div class="case">
   <div class="case-head">
     <span class="case-title">開催中 — 案内</span>
-    <span class="case-flag">年の瀬 true / 案内 true</span>
+    <span class="case-flag">段階: yearEnd / 案内の公開 true</span>
   </div>
   <div class="case-body">
     <div>
