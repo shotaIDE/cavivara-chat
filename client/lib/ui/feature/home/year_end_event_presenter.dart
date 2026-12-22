@@ -107,10 +107,8 @@ Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async {
 /// 何も表示しない場合は null を返す。開催前は予告を、開催中はこれから獲得できる
 /// バッジの案内を返す。段階は排他的であるため、予告と案内が同時に出ることはない。
 ///
-/// 予告は段階そのもので公開を決め、開催中の案内は段階に加えて案内の公開フラグで
-/// 決める。開催前は予告を出すこと自体が目的であり、段階の設定がそのまま公開の
-/// 意思表示になる。一方、開催中はバッジの付与という別の目的があるため、案内を
-/// 出すかどうかを独立して決められる必要がある。
+/// 何を出すかは段階だけで決まる。段階の切り替えが、そのまま予告と案内の公開の
+/// 切り替えになる。
 ///
 /// ドロワーの印も業績画面のカードも、このプロバイダーの戻り値だけで表示を決める。
 /// 表示可否と種別の判断が 1 箇所に集まり、片方だけ出てしまう事態を避けられる。
@@ -145,10 +143,6 @@ Future<YearEndEventGuide?> _upcomingGuide(Ref ref) async {
 
 /// 開催中の案内を返す。出さない場合は null を返す。
 Future<YearEndEventGuide?> _ongoingGuide(Ref ref) async {
-  if (!ref.watch(enableYearEndEventGuide2026To2027Provider)) {
-    return null;
-  }
-
   final obtainableBadges = await ref.watch(
     obtainableYearEndEventBadgesProvider.future,
   );

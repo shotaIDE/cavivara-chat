@@ -264,7 +264,7 @@
 <h2>段階と表示の対応</h2>
 
 <p class="lead">
-  イベントの進行は、開催前・年の瀬・年明け・開催後の 4 つの段階で表す。4 つは互いに排他であり、Remote Config の 1 つのパラメーター (<code>yearEndEventStage2026To2027</code>) で切り替える。開催中の案内の公開だけは別のフラグ (<code>enableYearEndEventGuide2026To2027</code>) で制御する。
+  イベントの進行は、開催前・年の瀬・年明け・開催後の 4 つの段階で表す。4 つは互いに排他であり、Remote Config の 1 つのパラメーター (<code>yearEndEventStage2026To2027</code>) で切り替える。バッジの付与も、予告・案内の表示も、すべてこの 1 つの値で決まる。
 </p>
 
 <div class="table-scroll">
@@ -273,28 +273,26 @@
     <tr>
       <th>段階</th>
       <th>設定する値</th>
-      <th>案内の公開</th>
       <th>イベントのバッジ</th>
       <th>表示されるもの</th>
     </tr>
   </thead>
   <tbody>
-    <tr><td>未設定</td><td>―</td><td>―</td><td>―</td><td>何も表示しない</td></tr>
-    <tr><td>開催前</td><td><code>upcoming</code></td><td>―</td><td>未獲得</td><td><b>開催予定のイベント</b> + 「イベント開催予定」の印</td></tr>
-    <tr><td>開催前</td><td><code>upcoming</code></td><td>―</td><td>獲得済み</td><td>何も表示しない</td></tr>
-    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td><code>false</code></td><td>―</td><td>何も表示しない (バッジの付与は行われる)</td></tr>
-    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td><code>true</code></td><td>獲得できるものが残っている</td><td><b>開催中のイベント</b> + 「イベント開催中」の印</td></tr>
-    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td><code>true</code></td><td>すべて獲得済み</td><td>何も表示しない</td></tr>
-    <tr><td>開催後</td><td><code>ended</code></td><td>―</td><td>―</td><td>何も表示しない</td></tr>
+    <tr><td>未設定</td><td>―</td><td>―</td><td>何も表示しない</td></tr>
+    <tr><td>開催前</td><td><code>upcoming</code></td><td>未獲得</td><td><b>開催予定のイベント</b> + 「イベント開催予定」の印</td></tr>
+    <tr><td>開催前</td><td><code>upcoming</code></td><td>獲得済み</td><td>何も表示しない</td></tr>
+    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td>獲得できるものが残っている</td><td><b>開催中のイベント</b> + 「イベント開催中」の印</td></tr>
+    <tr><td>年の瀬 / 年明け</td><td><code>yearEnd</code> / <code>newYear</code></td><td>すべて獲得済み</td><td>何も表示しない</td></tr>
+    <tr><td>開催後</td><td><code>ended</code></td><td>―</td><td>何も表示しない</td></tr>
   </tbody>
 </table>
 </div>
 
 <div class="note">
-  <strong>開催前の予告は段階そのものが公開の切り替えになる</strong>
+  <strong>段階の切り替えが、そのまま公開の切り替えになる</strong>
   <ul>
-    <li>開催前は予告を出すこと自体が目的のため、段階を <code>upcoming</code> にすることがそのまま公開の意思表示になる</li>
-    <li>開催中はバッジの付与という別の目的があるため、案内を出すかどうかを独立して決められるようにしている</li>
+    <li>表示だけを個別に止める設定は持たない。「開催しているのに案内が出ていない」といった食い違いが起きないようにするため</li>
+    <li>文言や見た目の確認は、段階を切り替える前にデバッグビルドで行う</li>
     <li>終了時は段階を <code>ended</code> にする。<code>upcoming</code> のまま放置すると、終わったイベントの予告が再び表示される</li>
   </ul>
 </div>
@@ -336,7 +334,7 @@
 <div class="case">
   <div class="case-head">
     <span class="case-title">開催中 — 案内</span>
-    <span class="case-flag">段階: yearEnd / 案内の公開 true</span>
+    <span class="case-flag">段階: yearEnd</span>
   </div>
   <div class="case-body">
     <div>
