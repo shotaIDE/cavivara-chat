@@ -76,7 +76,11 @@ function diagnose(title) {
   }
 
   if (scope !== undefined && !new RegExp(`^${SCOPE}$`, 'u').test(scope)) {
-    return `スコープ \`${scope}\` の形式が誤っています。小文字の英数字、ハイフン、ピリオドのみ使用できます。`;
+    return (
+      `スコープ \`${scope}\` の形式が誤っています。` +
+      'それぞれ小文字の英数字で始め、以降は小文字の英数字と `-` `_` `.` `/` が使えます。' +
+      '複数指定するときは `feat(client,pages):` のようにカンマで区切ります。'
+    );
   }
 
   const rest = title.slice(header[0].length);
