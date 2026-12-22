@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/ai_answer_caution.dart';
 import 'package:house_worker/ui/component/ai_answer_caution_extension.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// カヴィヴァラさんの回答に対する注意書きを表示するダイアログ
 class AiAnswerCautionDialog extends StatelessWidget {

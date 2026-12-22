@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/chat_mode.dart';
 import 'package:house_worker/data/model/chat_mode_selection.dart';
 import 'package:house_worker/ui/component/chat_mode_extension.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChatModeSelectionDialog extends StatefulWidget {
   const ChatModeSelectionDialog({

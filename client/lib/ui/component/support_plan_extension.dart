@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/support_plan.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// SupportPlanにUI関連の機能を拡張するExtension
 extension SupportPlanExtension on SupportPlan {

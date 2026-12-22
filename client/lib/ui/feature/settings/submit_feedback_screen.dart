@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:email_validator/email_validator.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/feedback_request.dart';
 import 'package:house_worker/data/model/send_feedback_exception.dart';
 import 'package:house_worker/data/repository/feedback_email_repository.dart';
 import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/ui/feature/settings/submit_feedback_presenter.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class SubmitFeedbackScreen extends ConsumerStatefulWidget {

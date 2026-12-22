@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
+import 'package:material_ui/material_ui.dart';
 
 part 'clear_chat_confirmation_dialog.freezed.dart';
 

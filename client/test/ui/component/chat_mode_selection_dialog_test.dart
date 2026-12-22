@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/chat_mode.dart';
 import 'package:house_worker/data/model/chat_mode_selection.dart';
 import 'package:house_worker/ui/component/chat_mode_extension.dart';
 import 'package:house_worker/ui/component/chat_mode_selection_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Future<void> pumpAndOpenDialog(

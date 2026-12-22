@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/ui/component/support_plan_extension.dart';
 import 'package:house_worker/ui/feature/settings/support_plan_card.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('SupportPlanCard', () {

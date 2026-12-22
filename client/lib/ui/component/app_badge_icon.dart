@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/ui/component/app_badge_extension.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// バッジを正方形のリッチな見た目で表示するウィジェット
 class AppBadgeIcon extends StatelessWidget {

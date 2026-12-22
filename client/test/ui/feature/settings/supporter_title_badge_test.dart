@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/supporter_title.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
 import 'package:house_worker/ui/component/supporter_title_image.dart';
 import 'package:house_worker/ui/feature/settings/supporter_title_badge.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('SupporterTitleBadge', () {

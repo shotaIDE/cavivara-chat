@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/ui/component/suggested_reply_button.dart';
 import 'package:house_worker/ui/component/suggested_reply_list.dart';
 import 'package:house_worker/ui/feature/home/home_presenter.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('SuggestedReplyList', () {
@@ -133,9 +133,7 @@ void main() {
             matching: find.byType(Padding),
           )
           .first;
-      final reservedHeight = tester
-          .getSize(suggestionListPaddingFinder)
-          .height;
+      final reservedHeight = tester.getSize(suggestionListPaddingFinder).height;
       expect(reservedHeight, greaterThan(0));
       expect(find.byType(SuggestedReplyButton), findsWidgets);
       expect(

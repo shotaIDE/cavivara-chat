@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
@@ -17,6 +16,7 @@ import 'package:house_worker/ui/feature/settings/support_cavivara_presenter.dart
 import 'package:house_worker/ui/feature/settings/support_cavivara_screen.dart';
 import 'package:house_worker/ui/feature/stats/badge_detail_dialog.dart';
 import 'package:house_worker/ui/feature/stats/ongoing_event_section.dart';
+import 'package:material_ui/material_ui.dart';
 
 class UserStatisticsScreen extends ConsumerWidget {
   const UserStatisticsScreen({super.key});

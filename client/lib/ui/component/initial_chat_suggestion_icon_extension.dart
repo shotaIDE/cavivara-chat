@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/initial_chat_suggestions_config.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// [InitialChatSuggestionIcon] にUI関連の機能を拡張するExtension
 extension InitialChatSuggestionIconExtension on InitialChatSuggestionIcon {

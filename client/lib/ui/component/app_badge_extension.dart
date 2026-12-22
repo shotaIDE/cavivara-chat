@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/app_badge.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension AppBadgeExtension on AppBadge {
   String get displayName => switch (this) {

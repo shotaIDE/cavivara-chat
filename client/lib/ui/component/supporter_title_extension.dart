@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/supporter_title.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// SupporterTitleにUI関連の機能を拡張するExtension
 extension SupporterTitleExtension on SupporterTitle {
