@@ -173,6 +173,26 @@ bool enableYearEndEventGuide2026To2027(Ref ref) {
   }
 }
 
+/// 年末年始イベントの開催前の予告をアプリ内に表示するか否か
+///
+/// デフォルト値は false。開催を制御するフラグとも、開催中の案内を制御するフラグとも
+/// 独立させる。開催の前に予告だけを出す期間を運用でつくれるようにするためである。
+///
+/// 扱いは [enableYearEndEvent2026] と同じく、取得できない場合は表示しない側に
+/// フォールバックする。
+@riverpod
+bool enableYearEndEventPreview2026To2027(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableYearEndEventPreview2026To2027.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config から年末年始イベントの予告の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
 /// Remote Config の現在の状態
 ///
 /// デバッグ画面で、アプリが実際に参照している値とその取得元を確認するために使う。

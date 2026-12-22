@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年末年始イベント アプリ内導線 レビュー</title>
+<style>
+  :root {
+    --bg: #f3efe9;
+    --surface: #ffffff;
+    --surface-sub: #faf8f5;
+    --border: #e2ddd4;
+    --text: #1f2328;
+    --text-sub: #6b7280;
+    --accent: #1a237e;
+    --ok: #1b7f4b;
+    --ng: #c62828;
+
+    /* アプリのテーマ (Material 3 / seed: 深い藍) に合わせた近似値 */
+    --app-bg: #fdf8f4;
+    --app-surface: #fffbff;
+    --app-outline: #d8c2bc;
+    --app-on-surface: #201a19;
+    --app-on-surface-variant: #534341;
+    --app-primary: #9c4238;
+    --app-on-primary: #ffffff;
+    --app-tertiary-container: #f8dfa4;
+    --app-on-tertiary-container: #251a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #22211f;
+      --surface: #2c2b29;
+      --surface-sub: #333230;
+      --border: #45433f;
+      --text: #f2ede3;
+      --text-sub: #a8a49c;
+      --accent: #9fa8da;
+      --ok: #6ec28f;
+      --ng: #ef9a9a;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 32px 16px 80px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.7;
+  }
+
+  .container { max-width: 1120px; margin: 0 auto; }
+
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: 0.02em; }
+  h2 {
+    font-size: 1.2rem;
+    margin: 56px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 { font-size: 1rem; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  .lead { color: var(--text-sub); font-size: 0.95rem; margin-bottom: 28px; }
+
+  .note {
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 14px 18px;
+    font-size: 0.9rem;
+    margin-bottom: 24px;
+  }
+  .note strong { color: var(--accent); }
+  .note ul { margin: 8px 0 0; padding-left: 20px; }
+  .note li { margin-bottom: 4px; }
+
+  .table-scroll { overflow-x: auto; margin-bottom: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; min-width: 640px; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--surface-sub); font-weight: 600; white-space: nowrap; }
+  td code { font-size: 0.85em; }
+
+  .case {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 28px;
+  }
+  .case-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .case-title { font-weight: 700; font-size: 1.05rem; }
+  .case-flag {
+    margin-left: auto;
+    font-size: 0.78rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    color: var(--text-sub);
+    white-space: nowrap;
+  }
+  .case-body {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .case-body { grid-template-columns: 1fr; }
+  }
+
+  /* ---- アプリの画面を模した枠 ---- */
+  .device {
+    background: var(--app-bg);
+    border: 1px solid var(--app-outline);
+    border-radius: 20px;
+    padding: 16px;
+    color: var(--app-on-surface);
+  }
+  .device-label {
+    font-size: 0.75rem;
+    color: var(--text-sub);
+    margin-bottom: 6px;
+  }
+
+  /* 業績画面のセクション */
+  .section-title {
+    font-size: 1.07rem;
+    font-weight: 700;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--app-surface);
+    border: 1px solid var(--app-outline);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+  }
+  .event-name { font-size: 0.95rem; font-weight: 700; margin-bottom: 8px; }
+  .event-desc {
+    font-size: 0.86rem;
+    color: var(--app-on-surface-variant);
+    margin-bottom: 20px;
+  }
+  .schedule-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    font-size: 0.86rem;
+  }
+  .schedule-row .ic { color: var(--app-on-surface-variant); }
+  .schedule-row .phase { font-weight: 700; }
+  .schedule-row .period { color: var(--app-on-surface-variant); }
+
+  .badge-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .badge-icon {
+    width: 48px; height: 48px; border-radius: 50%;
+    flex: none;
+    display: grid; place-items: center;
+    font-size: 22px;
+    color: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  .badge-name { font-size: 0.86rem; font-weight: 700; }
+  .badge-desc { font-size: 0.78rem; color: var(--app-on-surface-variant); }
+
+  .talk-button {
+    margin-top: 4px;
+    width: 100%;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 16px;
+    background: var(--app-primary);
+    color: var(--app-on-primary);
+    font-size: 0.9rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  /* ドロワーのヘッダー */
+  .drawer-header { text-align: center; padding: 8px 0 4px; }
+  .portrait {
+    width: 120px; height: 120px;
+    margin: 0 auto;
+    border-radius: 50%;
+    border: 4px solid var(--app-primary);
+    background: var(--surface-sub);
+    display: grid; place-items: center;
+    font-size: 0.75rem;
+    color: var(--text-sub);
+  }
+  .supporter-title { margin-top: 16px; font-size: 0.86rem; font-weight: 600; }
+  .event-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--app-tertiary-container);
+    color: var(--app-on-tertiary-container);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .copy {
+    background: var(--surface-sub);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.86rem;
+    margin-bottom: 12px;
+    white-space: pre-wrap;
+  }
+  .copy b { display: block; font-size: 0.76rem; color: var(--text-sub); font-weight: 600; }
+
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    font-size: 0.78rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .chip.ok { color: var(--ok); border-color: currentColor; }
+  .chip.ng { color: var(--ng); border-color: currentColor; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>年末年始イベント アプリ内導線 レビュー</h1>
+<p class="lead">
+  業績画面のカードとドロワーの印を、実装と同じ文言・同じ構成で確認するページ。
+  正本は <code>doc/requirement/year-end-and-new-year-event.md</code> と
+  <code>client/lib/ui/feature/stats/event_guide_section.dart</code> であり、文言を変更したときは両方を更新する。
+</p>
+
+<div class="note">
+  <strong>このページで確認すること</strong>
+  <ul>
+    <li>開催前の予告と開催中の案内が、それぞれ何を見せて何を見せないか</li>
+    <li>文言に<a href="../requirement/year-end-and-new-year-event.md">配慮方針</a>の禁止語が含まれていないこと (ページ下部で自動判定)</li>
+    <li>フラグの組み合わせごとに、何が表示されるか</li>
+  </ul>
+</div>
+
+<h2>フラグと表示の対応</h2>
+
+<div class="table-scroll">
+<table>
+  <thead>
+    <tr>
+      <th>開催 (年の瀬 / 年明け)</th>
+      <th>予告の公開</th>
+      <th>案内の公開</th>
+      <th>イベントのバッジ</th>
+      <th>表示されるもの</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>false</code></td><td><code>false</code></td><td>―</td><td>―</td><td>何も表示しない</td></tr>
+    <tr><td><code>false</code></td><td><code>true</code></td><td>―</td><td>未獲得</td><td><b>開催予定のイベント</b> + 「イベント開催予定」の印</td></tr>
+    <tr><td><code>false</code></td><td><code>true</code></td><td>―</td><td>獲得済み</td><td>何も表示しない</td></tr>
+    <tr><td><code>true</code></td><td>―</td><td><code>false</code></td><td>―</td><td>何も表示しない</td></tr>
+    <tr><td><code>true</code></td><td>―</td><td><code>true</code></td><td>獲得できるものが残っている</td><td><b>開催中のイベント</b> + 「イベント開催中」の印</td></tr>
+    <tr><td><code>true</code></td><td>―</td><td><code>true</code></td><td>すべて獲得済み</td><td>何も表示しない</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>業績画面</h2>
+
+<div class="case">
+  <div class="case-head">
+    <span class="case-title">開催前 — 予告</span>
+    <span class="case-flag">開催 false / 予告 true</span>
+  </div>
+  <div class="case-body">
+    <div>
+      <div class="device-label">業績画面 (肖像画の下)</div>
+      <div class="device">
+        <div class="section-title">開催予定のイベント</div>
+        <div class="card">
+          <div class="event-name" id="upcoming-name"></div>
+          <div class="event-desc" id="upcoming-desc"></div>
+          <div id="upcoming-schedules"></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h3>この表示で守っていること</h3>
+      <ul>
+        <li>獲得できるバッジを並べない。開催前の一覧は、期間が終われば「取り逃したものの一覧」に変わる</li>
+        <li>会話画面への導線を置かない。まだ獲得できるものがない時点で会話を促さない</li>
+        <li>日程は表示のためだけに持つ。獲得できる期間の判定には使わない</li>
+        <li>読む人がその時期をどう過ごすかに触れない</li>
+      </ul>
+      <div class="copy"><b>イベント名</b><span id="copy-name"></span></div>
+      <div class="copy"><b>説明</b><span id="copy-upcoming-desc"></span></div>
+      <div class="checks" id="checks-upcoming"></div>
+    </div>
+  </div>
+</div>
+
+<div class="case">
+  <div class="case-head">
+    <span class="case-title">開催中 — 案内</span>
+    <span class="case-flag">年の瀬 true / 案内 true</span>
+  </div>
+  <div class="case-body">
+    <div>
+      <div class="device-label">業績画面 (肖像画の下)</div>
+      <div class="device">
+        <div class="section-title">開催中のイベント</div>
+        <div class="card">
+          <div class="event-name" id="ongoing-name"></div>
+          <div class="event-desc" id="ongoing-desc"></div>
+          <div id="ongoing-badges"></div>
+          <button class="talk-button" type="button" disabled>💬 カヴィヴァラさんと話す</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h3>この表示で守っていること</h3>
+      <ul>
+        <li>いまその人が獲得できるバッジだけを並べる</li>
+        <li>相棒バッジは、もう一方の期間のバッジを獲得済みの場合にだけ現れる</li>
+        <li>獲得できるものが残っていなければ、カードごと消える</li>
+      </ul>
+      <div class="copy"><b>説明</b><span id="copy-ongoing-desc"></span></div>
+      <div class="checks" id="checks-ongoing"></div>
+    </div>
+  </div>
+</div>
+
+<h2>ドロワーの印</h2>
+
+<div class="case">
+  <div class="case-head">
+    <span class="case-title">肖像画と称号の下に添える</span>
+    <span class="case-flag">開催前 / 開催中</span>
+  </div>
+  <div class="case-body" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+    <div>
+      <div class="device-label">開催前</div>
+      <div class="device">
+        <div class="drawer-header">
+          <div class="portrait">肖像画</div>
+          <div class="supporter-title">一人前ヴィヴァサポーター</div>
+          <div class="event-chip">🗓 イベント開催予定</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="device-label">開催中</div>
+      <div class="device">
+        <div class="drawer-header">
+          <div class="portrait">肖像画</div>
+          <div class="supporter-title">一人前ヴィヴァサポーター</div>
+          <div class="event-chip">🎉 イベント開催中</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>禁止語の判定</h2>
+<p class="lead">
+  要件定義書「配慮方針」の禁止語が、このページに載せた文言に含まれていないかを自動で判定する。文言を編集したら再読み込みで再判定される。
+</p>
+<div class="checks" id="checks-all"></div>
+
+</div>
+
+<script>
+  // 要件定義書「配慮方針」で禁止した語。文言を編集したら再読み込みで再判定される。
+  const BANNED = [
+    '夜勤', '出勤', '残業', 'シフト', '仕事納め', '仕事始め',
+    '皆勤', '精勤', '無遅刻', '欠勤',
+    'お休み中', '帰省', '家族と', 'ゆっくり休',
+    '除夜の鐘', '初詣', '祈願',
+  ];
+
+  // client/lib/ui/feature/stats/event_guide_section.dart と同じ文言
+  const EVENT_NAME = '年越しの留守番';
+  const UPCOMING_DESC = '年の瀬と年明けに、結社の事務所で留守番をしているカヴィヴァラさんへ一言かけると、その期間だけのバッジを獲得できます。';
+  const ONGOING_DESC = 'カヴィヴァラさんに一言かけると、いまの期間だけのバッジを獲得できます。';
+  const SCHEDULES = [
+    { phase: '年の瀬', period: '12/26 〜 12/31' },
+    { phase: '年明け', period: '1/1 〜 1/7' },
+  ];
+
+  // 開催中の案内の例。年の瀬の期間に、まだ何も獲得していない場合。
+  const ONGOING_BADGES = [
+    {
+      name: '年の瀬の寄り道',
+      desc: '年の瀬に、留守番中のカヴィヴァラさんに顔を出しました。',
+      colors: ['#5C6BC0', '#303F9F', '#1A237E'],
+      glyph: '☕',
+    },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+
+  $('upcoming-name').textContent = EVENT_NAME;
+  $('ongoing-name').textContent = EVENT_NAME;
+  $('upcoming-desc').textContent = UPCOMING_DESC;
+  $('ongoing-desc').textContent = ONGOING_DESC;
+  $('copy-name').textContent = EVENT_NAME;
+  $('copy-upcoming-desc').textContent = UPCOMING_DESC;
+  $('copy-ongoing-desc').textContent = ONGOING_DESC;
+
+  $('upcoming-schedules').innerHTML = SCHEDULES.map((schedule) => `
+    <div class="schedule-row">
+      <span class="ic">🗓</span>
+      <span class="phase">${schedule.phase}</span>
+      <span class="period">${schedule.period}</span>
+    </div>
+  `).join('');
+
+  $('ongoing-badges').innerHTML = ONGOING_BADGES.map((badge) => `
+    <div class="badge-row">
+      <div class="badge-icon" style="background: linear-gradient(135deg, ${badge.colors.join(', ')});">${badge.glyph}</div>
+      <div>
+        <div class="badge-name">${badge.name}</div>
+        <div class="badge-desc">${badge.desc}</div>
+      </div>
+    </div>
+  `).join('');
+
+  function renderBannedCheck(element, texts) {
+    const hits = BANNED.filter((word) => texts.some((text) => text.includes(word)));
+    element.innerHTML = hits.length === 0
+      ? '<span class="chip ok">禁止語なし</span>'
+      : hits.map((word) => `<span class="chip ng">禁止語: ${word}</span>`).join('');
+  }
+
+  const upcomingTexts = [EVENT_NAME, UPCOMING_DESC, '開催予定のイベント', 'イベント開催予定']
+    .concat(SCHEDULES.map((schedule) => `${schedule.phase} ${schedule.period}`));
+  const ongoingTexts = [EVENT_NAME, ONGOING_DESC, '開催中のイベント', 'イベント開催中', 'カヴィヴァラさんと話す']
+    .concat(ONGOING_BADGES.flatMap((badge) => [badge.name, badge.desc]));
+
+  renderBannedCheck($('checks-upcoming'), upcomingTexts);
+  renderBannedCheck($('checks-ongoing'), ongoingTexts);
+  renderBannedCheck($('checks-all'), upcomingTexts.concat(ongoingTexts));
+</script>
+</body>
+</html>

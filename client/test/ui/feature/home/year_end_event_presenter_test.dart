@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
+import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
@@ -16,6 +17,7 @@ ProviderContainer createContainer({
   bool enableYearEnd = false,
   bool enableNewYear = false,
   bool enableGuide = false,
+  bool enablePreview = false,
 }) {
   return ProviderContainer(
     overrides: [
@@ -23,6 +25,9 @@ ProviderContainer createContainer({
       enableNewYearEvent2027Provider.overrideWith((_) => enableNewYear),
       enableYearEndEventGuide2026To2027Provider.overrideWith(
         (_) => enableGuide,
+      ),
+      enableYearEndEventPreview2026To2027Provider.overrideWith(
+        (_) => enablePreview,
       ),
     ],
   );
@@ -409,29 +414,36 @@ void main() {
     });
   });
 
-  group('yearEndEventGuideBadges', () {
-    // 機能を有効にするまで一般ユーザーに案内が出ないことを保証する回帰テスト。
-    test('案内の公開が無効なら、開催中でも空を返すこと', () async {
+  group('yearEndEventGuide', () {
+    Future<void> earn(ProviderContainer container, AppBadge badge) {
+      return container
+          .read(earnedBadgesRepositoryProvider.notifier)
+          .add(EarnedBadge(badge: badge, earnedAt: DateTime(2027)));
+    }
+
+    // 機能を有効にするまで一般ユーザーに何も出ないことを保証する回帰テスト。
+    test('すべてのフラグが無効なら null を返すこと', () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
+    });
+
+    test('案内の公開が無効なら、開催中でも null を返すこと', () async {
       final container = createContainer(enableYearEnd: true);
       addTearDown(container.dispose);
 
-      expect(
-        await container.read(yearEndEventGuideBadgesProvider.future),
-        isEmpty,
-      );
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
     });
 
-    test('案内の公開が有効でも、開催していなければ空を返すこと', () async {
+    test('案内の公開が有効でも、開催していなければ開催中の案内を返さないこと', () async {
       final container = createContainer(enableGuide: true);
       addTearDown(container.dispose);
 
-      expect(
-        await container.read(yearEndEventGuideBadgesProvider.future),
-        isEmpty,
-      );
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
     });
 
-    test('開催中かつ案内の公開が有効なら、獲得できるバッジを返すこと', () async {
+    test('開催中かつ案内の公開が有効なら、獲得できるバッジとともに開催中の案内を返すこと', () async {
       final container = createContainer(
         enableYearEnd: true,
         enableGuide: true,
@@ -439,8 +451,81 @@ void main() {
       addTearDown(container.dispose);
 
       expect(
-        await container.read(yearEndEventGuideBadgesProvider.future),
-        <AppBadge>[AppBadge.yearEnd2026],
+        await container.read(yearEndEventGuideProvider.future),
+        const YearEndEventGuide.ongoing(
+          obtainableBadges: [AppBadge.yearEnd2026],
+        ),
+      );
+    });
+
+    test('開催中かつ案内の公開が有効でも、獲得できるバッジが残っていなければ null を返すこと', () async {
+      final container = createContainer(
+        enableYearEnd: true,
+        enableGuide: true,
+      );
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.yearEnd2026);
+
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
+    });
+
+    test('予告の公開が有効で、開催していなければ予告を返すこと', () async {
+      final container = createContainer(enablePreview: true);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(yearEndEventGuideProvider.future),
+        const YearEndEventGuide.upcoming(),
+      );
+    });
+
+    test('予告の公開が有効でも、開催中なら予告を返さないこと', () async {
+      // 開催中は開催中の案内が出る。案内の公開が無効なら何も出ない。
+      final container = createContainer(
+        enableYearEnd: true,
+        enablePreview: true,
+      );
+      addTearDown(container.dispose);
+
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
+    });
+
+    test('予告と案内の公開がともに有効で開催中なら、開催中の案内を返すこと', () async {
+      final container = createContainer(
+        enableYearEnd: true,
+        enableGuide: true,
+        enablePreview: true,
+      );
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(yearEndEventGuideProvider.future),
+        const YearEndEventGuide.ongoing(
+          obtainableBadges: [AppBadge.yearEnd2026],
+        ),
+      );
+    });
+
+    test('イベントのバッジを獲得済みなら、予告を返さないこと', () async {
+      // 参加した人にとって「これから開催」は事実と食い違うため、予告は出さない。
+      final container = createContainer(enablePreview: true);
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.yearEnd2026);
+
+      expect(await container.read(yearEndEventGuideProvider.future), isNull);
+    });
+
+    test('イベント以外のバッジを獲得済みでも、予告を返すこと', () async {
+      final container = createContainer(enablePreview: true);
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.firstLaunch);
+
+      expect(
+        await container.read(yearEndEventGuideProvider.future),
+        const YearEndEventGuide.upcoming(),
       );
     });
   });

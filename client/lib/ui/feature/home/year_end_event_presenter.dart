@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
+import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
@@ -31,6 +32,14 @@ AppBadge _badgeOf(YearEndEventPhase phase) => switch (phase) {
   YearEndEventPhase.newYear => AppBadge.newYear2027,
 };
 
+/// 年末年始イベントで獲得できるバッジ
+///
+/// 期間を増やしても追従するよう、期間ごとのバッジから導出する。
+final Set<AppBadge> _yearEndEventBadges = {
+  ...YearEndEventPhase.values.map(_badgeOf),
+  yearCrossingBadge,
+};
+
 /// 現在開催中の年末年始イベントの期間を返すプロバイダー。
 ///
 /// どちらの期間も開催していない場合は null を返す。
@@ -55,8 +64,8 @@ YearEndEventPhase? currentYearEndEventPhase(Ref ref) {
 
 /// 開催中の期間に、これから獲得できる年末年始イベントのバッジ。
 ///
-/// 開催していない場合と、獲得できるものが残っていない場合は空を返す。アプリ内で
-/// イベントを案内する導線は、このプロバイダーが空でないときだけ表示する。
+/// 開催していない場合と、獲得できるものが残っていない場合は空を返す。開催中の
+/// 案内に出すバッジは、このプロバイダーが返したものに限る。
 ///
 /// 相棒のバッジは、もう一方の期間のバッジをすでに獲得している場合にのみ含める。
 /// 今の期間では条件を満たしようがないユーザーに「獲得できないもの」を見せると、
@@ -92,21 +101,54 @@ Future<List<AppBadge>> obtainableYearEndEventBadges(Ref ref) async {
   return obtainableBadges;
 }
 
-/// アプリ内の案内に表示する、これから獲得できるバッジ。
+/// アプリ内に表示する年末年始イベントの案内。
 ///
-/// 案内の公開が有効化されていない場合は、開催中であっても空を返す。開催を制御
-/// するフラグとは別のフラグで制御することで、バッジの付与を始めてから案内を
-/// 出すまでの間を運用で調整できるようにしている。
+/// 何も表示しない場合は null を返す。開催前は予告を、開催中はこれから獲得できる
+/// バッジの案内を返す。予告と案内はそれぞれ別のフラグで公開を制御する。開催を
+/// 制御するフラグとも独立しているため、開催の前に予告だけを出す、開催を始めてから
+/// 案内を出す、といった調整を運用で行える。
 ///
-/// ドロワーの印も業績画面の案内も、このプロバイダーが空かどうかだけで表示を
-/// 決める。表示可否の判断が 1 箇所に集まり、片方だけ出てしまう事態を避けられる。
+/// ドロワーの印も業績画面のカードも、このプロバイダーの戻り値だけで表示を決める。
+/// 表示可否と種別の判断が 1 箇所に集まり、予告と案内が同時に出てしまう事態を
+/// 避けられる。
 @riverpod
-Future<List<AppBadge>> yearEndEventGuideBadges(Ref ref) async {
-  if (!ref.watch(enableYearEndEventGuide2026To2027Provider)) {
-    return const [];
+Future<YearEndEventGuide?> yearEndEventGuide(Ref ref) async {
+  final phase = ref.watch(currentYearEndEventPhaseProvider);
+
+  if (phase == null) {
+    // 開催していない間だけ予告を出す。開催中に予告が残らないよう、開催の判定を
+    // 予告のフラグより先に行う。
+    if (!ref.watch(enableYearEndEventPreview2026To2027Provider)) {
+      return null;
+    }
+
+    final earnedBadges = await ref.watch(earnedBadgesRepositoryProvider.future);
+
+    // すでにこのイベントのバッジを持っている人には予告を出さない。その人にとって
+    // イベントはすでに始まっているため、「これから開催」は事実と食い違う。終了後に
+    // 予告のフラグを戻し忘れた場合に、参加した人へ誤った案内が出ることも防げる。
+    final hasAnyEventBadge = earnedBadges.any(
+      (earnedBadge) => _yearEndEventBadges.contains(earnedBadge.badge),
+    );
+    if (hasAnyEventBadge) {
+      return null;
+    }
+
+    return const YearEndEventGuide.upcoming();
   }
 
-  return ref.watch(obtainableYearEndEventBadgesProvider.future);
+  if (!ref.watch(enableYearEndEventGuide2026To2027Provider)) {
+    return null;
+  }
+
+  final obtainableBadges = await ref.watch(
+    obtainableYearEndEventBadgesProvider.future,
+  );
+  if (obtainableBadges.isEmpty) {
+    return null;
+  }
+
+  return YearEndEventGuide.ongoing(obtainableBadges: obtainableBadges);
 }
 
 /// 獲得した年末年始イベントのバッジのうち、まだ祝福を表示していないもの。
