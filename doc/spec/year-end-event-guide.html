@@ -295,7 +295,7 @@
   <div class="case-body">
     <div>
       <div class="device-label">業績画面 (肖像画の下)</div>
-      <div class="device">
+      <div class="device" id="device-upcoming">
         <div class="section-title">開催予定のイベント</div>
         <div class="card">
           <div class="event-name" id="upcoming-name"></div>
@@ -327,7 +327,7 @@
   <div class="case-body">
     <div>
       <div class="device-label">業績画面 (肖像画の下)</div>
-      <div class="device">
+      <div class="device" id="device-ongoing">
         <div class="section-title">開催中のイベント</div>
         <div class="card">
           <div class="event-name" id="ongoing-name"></div>
@@ -360,7 +360,7 @@
   <div class="case-body" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
     <div>
       <div class="device-label">開催前</div>
-      <div class="device">
+      <div class="device" id="device-chip-upcoming">
         <div class="drawer-header">
           <div class="portrait">肖像画</div>
           <div class="supporter-title">一人前ヴィヴァサポーター</div>
@@ -370,7 +370,7 @@
     </div>
     <div>
       <div class="device-label">開催中</div>
-      <div class="device">
+      <div class="device" id="device-chip-ongoing">
         <div class="drawer-header">
           <div class="portrait">肖像画</div>
           <div class="supporter-title">一人前ヴィヴァサポーター</div>
@@ -383,7 +383,7 @@
 
 <h2>禁止語の判定</h2>
 <p class="lead">
-  要件定義書「配慮方針」の禁止語が、このページに載せた文言に含まれていないかを自動で判定する。文言を編集したら再読み込みで再判定される。
+  要件定義書「配慮方針」の禁止語が、上に描画したカードと印の文言に含まれていないかを自動で判定する。判定の対象は実際に表示された文字列であるため、スクリプトの定数を編集した場合も、HTML に直接書いた見出し・ボタン・印の文言を編集した場合も、再読み込みで再判定される。
 </p>
 <div class="checks" id="checks-all"></div>
 
@@ -445,6 +445,12 @@
     </div>
   `).join('');
 
+  // 判定の対象は、上の定数ではなく実際に描画された画面の文字列とする。HTML に
+  // 直接書いた見出し・ボタン・印の文言を編集した場合も、再読み込みで判定される。
+  function displayedTexts(ids) {
+    return ids.map((id) => $(id).textContent);
+  }
+
   function renderBannedCheck(element, texts) {
     const hits = BANNED.filter((word) => texts.some((text) => text.includes(word)));
     element.innerHTML = hits.length === 0
@@ -452,10 +458,8 @@
       : hits.map((word) => `<span class="chip ng">禁止語: ${word}</span>`).join('');
   }
 
-  const upcomingTexts = [EVENT_NAME, UPCOMING_DESC, '開催予定のイベント', 'イベント開催予定']
-    .concat(SCHEDULES.map((schedule) => `${schedule.phase} ${schedule.period}`));
-  const ongoingTexts = [EVENT_NAME, ONGOING_DESC, '開催中のイベント', 'イベント開催中', 'カヴィヴァラさんと話す']
-    .concat(ONGOING_BADGES.flatMap((badge) => [badge.name, badge.desc]));
+  const upcomingTexts = displayedTexts(['device-upcoming', 'device-chip-upcoming']);
+  const ongoingTexts = displayedTexts(['device-ongoing', 'device-chip-ongoing']);
 
   renderBannedCheck($('checks-upcoming'), upcomingTexts);
   renderBannedCheck($('checks-ongoing'), ongoingTexts);
