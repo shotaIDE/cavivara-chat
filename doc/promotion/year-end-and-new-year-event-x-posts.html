@@ -459,9 +459,9 @@
 
   <h2>投稿前チェックリスト</h2>
   <ul class="checklist">
-    <li>Remote Config のフラグを <code>true</code> にした（年の瀬は前日まで。<strong>年明けは 1/1 当日の早朝。前日に立てると年明けが優先され、年の瀬のバッジを最終日に獲得できなくなる</strong>）</li>
-    <li>デバッグ画面でフラグが <code>true</code> と表示されることを実機で確認した</li>
-    <li>実機で会話し、実際にバッジを獲得できることを確認した</li>
+    <li>Remote Config の段階 (<code>yearEndEventStage2026To2027</code>) を切り替えた（<code>upcoming</code> は投稿 1 の前日まで、<code>yearEnd</code> は開始の前日まで。<strong><code>newYear</code> は 1/1 当日の早朝。前日に切り替えると年の瀬のバッジを最終日に獲得できなくなる</strong>）</li>
+    <li>デバッグ画面で段階が意図した値と表示されることを実機で確認した</li>
+    <li>実機で段階ごとの挙動を確認した（<code>upcoming</code>: ドロワーの印と予告のカードが出て、会話してもバッジが付与されないこと / <code>yearEnd</code>・<code>newYear</code>: 会話して実際にバッジを獲得できること）</li>
     <li>配慮方針の禁止語が含まれていない (本ページの自動判定が全て緑)</li>
     <li>バッジ名・期間・日付がアプリの実装と一致している</li>
     <li>リンクが正しく開く (プレースホルダー URL が残っていない)</li>
