@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/ui/component/cavivara_avatar.dart';
 import 'package:house_worker/ui/component/cavivara_entrance_animation.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// カヴィヴァラさんの肖像画を、美術館の額装のような額縁付きで表示するウィジェット。
 ///

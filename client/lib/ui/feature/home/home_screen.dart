@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/chat_bubble_design.dart';
 import 'package:house_worker/data/model/chat_message.dart';
@@ -27,6 +26,7 @@ import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/settings_screen.dart';
 import 'package:house_worker/ui/feature/stats/badge_acquired_dialog.dart';
 import 'package:house_worker/ui/feature/stats/user_statistics_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 /// スクロール位置が最下部付近かどうかを判定するピクセル単位のしきい値。

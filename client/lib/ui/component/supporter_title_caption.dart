@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/supporter_title.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 称号とその説明を、美術館の作品キャプションのように中央に表示するウィジェット。
 ///

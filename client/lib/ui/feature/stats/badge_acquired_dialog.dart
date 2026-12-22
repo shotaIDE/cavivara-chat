@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/ui/component/app_badge_extension.dart';
 import 'package:house_worker/ui/component/app_badge_icon.dart';
 import 'package:house_worker/ui/component/cavivara_entrance_animation.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/feature/stats/user_statistics_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// バッジ獲得ダイアログ
 class BadgeAcquiredDialog extends StatelessWidget {

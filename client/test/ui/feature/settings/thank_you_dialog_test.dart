@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/data/model/supporter_title.dart';
 import 'package:house_worker/ui/component/support_plan_extension.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
 import 'package:house_worker/ui/feature/settings/thank_you_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('ThankYouDialog', () {

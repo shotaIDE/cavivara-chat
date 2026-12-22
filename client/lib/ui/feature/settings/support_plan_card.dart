@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/ui/component/support_plan_extension.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 応援プラン選択カード
 class SupportPlanCard extends StatelessWidget {

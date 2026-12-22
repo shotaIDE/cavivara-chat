@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:house_worker/data/model/chat_mode.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension ChatModeExtension on ChatMode {
   String get displayName {

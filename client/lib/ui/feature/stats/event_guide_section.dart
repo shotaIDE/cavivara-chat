@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/year_end_event_guide.dart';
@@ -6,6 +5,7 @@ import 'package:house_worker/ui/component/app_badge_extension.dart';
 import 'package:house_worker/ui/component/app_badge_icon.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 年末年始イベントの案内を表示するセクション。
 ///

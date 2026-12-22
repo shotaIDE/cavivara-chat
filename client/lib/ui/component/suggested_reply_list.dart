@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/ui/component/suggested_reply_button.dart';
 import 'package:house_worker/ui/feature/home/home_presenter.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// サジェストボタンのリストを横スクロール表示するWidget
 ///

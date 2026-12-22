@@ -10,6 +10,5 @@ part 'chat_mode_selection.freezed.dart';
 @freezed
 sealed class ChatModeSelection with _$ChatModeSelection {
   const factory ChatModeSelection.auto() = ChatModeSelectionAuto;
-  const factory ChatModeSelection.fixed(ChatMode mode) =
-      ChatModeSelectionFixed;
+  const factory ChatModeSelection.fixed(ChatMode mode) = ChatModeSelectionFixed;
 }

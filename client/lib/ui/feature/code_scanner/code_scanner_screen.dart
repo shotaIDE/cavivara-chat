@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/feature/code_scanner/badge_acquired_screen.dart';
 import 'package:house_worker/ui/feature/code_scanner/badge_unavailable_dialog.dart';
 import 'package:house_worker/ui/feature/code_scanner/code_scanner_presenter.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// 二次元コードを読み取る画面。
