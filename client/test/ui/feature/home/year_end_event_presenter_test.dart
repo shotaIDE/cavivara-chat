@@ -6,6 +6,7 @@ import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/model/year_end_event_stage.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
+import 'package:house_worker/data/repository/seen_year_end_event_guide_stages_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
 import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
@@ -479,6 +480,142 @@ void main() {
       expect(
         await container.read(yearEndEventGuideProvider.future),
         const YearEndEventGuide.upcoming(),
+      );
+    });
+  });
+
+  group('hasUnreadYearEndEventGuide', () {
+    Future<void> earn(ProviderContainer container, AppBadge badge) {
+      return container
+          .read(earnedBadgesRepositoryProvider.notifier)
+          .add(EarnedBadge(badge: badge, earnedAt: DateTime(2027)));
+    }
+
+    Future<void> markAsSeen(ProviderContainer container) {
+      return container
+          .read(yearEndEventGuideSeenMarkerProvider.notifier)
+          .markCurrentStageAsSeen();
+    }
+
+    // 機能を有効にするまでメニューに印が出ないことを保証する回帰テスト。
+    test('段階が未設定なら印を出さないこと', () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(hasUnreadYearEndEventGuideProvider.future),
+        isFalse,
+      );
+    });
+
+    test('開催後なら印を出さないこと', () async {
+      final container = createContainer(stage: YearEndEventStage.ended);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(hasUnreadYearEndEventGuideProvider.future),
+        isFalse,
+      );
+    });
+
+    test('予告が表示されるなら印を出すこと', () async {
+      final container = createContainer(stage: YearEndEventStage.upcoming);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(hasUnreadYearEndEventGuideProvider.future),
+        isTrue,
+      );
+    });
+
+    test('開催中の案内が表示されるなら印を出すこと', () async {
+      final container = createContainer(stage: YearEndEventStage.yearEnd);
+      addTearDown(container.dispose);
+
+      expect(
+        await container.read(hasUnreadYearEndEventGuideProvider.future),
+        isTrue,
+      );
+    });
+
+    test('案内が表示されない段階では、見ていなくても印を出さないこと', () async {
+      // 獲得できるバッジが残っていない場合。印だけが出て、開いても何もない、
+      // という食い違いを避ける。
+      final container = createContainer(stage: YearEndEventStage.yearEnd);
+      addTearDown(container.dispose);
+
+      await earn(container, AppBadge.yearEnd2026);
+
+      expect(
+        await container.read(hasUnreadYearEndEventGuideProvider.future),
+        isFalse,
+      );
+    });
+
+    test('案内を見た後は印を出さないこと', () async {
+      final container = createContainer(stage: YearEndEventStage.upcoming);
+      addTearDown(container.dispose);
+
+      await markAsSeen(container);
+
+      expect(
+        await container.read(hasUnreadYearEndEventGuideProvider.future),
+        isFalse,
+      );
+    });
+
+    test('見た後に段階が変われば、改めて印を出すこと', () async {
+      // 予告を見た人にも、開催が始まったことには気づいてもらう。
+      final upcomingContainer = createContainer(
+        stage: YearEndEventStage.upcoming,
+      );
+      addTearDown(upcomingContainer.dispose);
+
+      await markAsSeen(upcomingContainer);
+
+      final yearEndContainer = createContainer(
+        stage: YearEndEventStage.yearEnd,
+      );
+      addTearDown(yearEndContainer.dispose);
+
+      expect(
+        await yearEndContainer.read(hasUnreadYearEndEventGuideProvider.future),
+        isTrue,
+      );
+    });
+  });
+
+  group('YearEndEventGuideSeenMarker', () {
+    // 機能を有効にするまで、端末に何も書き込まないことを保証する回帰テスト。
+    test('段階が未設定なら何も記録しないこと', () async {
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(yearEndEventGuideSeenMarkerProvider.notifier)
+          .markCurrentStageAsSeen();
+
+      expect(
+        await container.read(
+          seenYearEndEventGuideStagesRepositoryProvider.future,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('いまの段階が記録されること', () async {
+      final container = createContainer(stage: YearEndEventStage.upcoming);
+      addTearDown(container.dispose);
+
+      await container
+          .read(yearEndEventGuideSeenMarkerProvider.notifier)
+          .markCurrentStageAsSeen();
+
+      expect(
+        await container.read(
+          seenYearEndEventGuideStagesRepositoryProvider.future,
+        ),
+        {YearEndEventStage.upcoming},
       );
     });
   });

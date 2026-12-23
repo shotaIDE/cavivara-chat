@@ -90,6 +90,9 @@
 | `YearEndEventBadgeQueue` | 書き込む経路が付与処理しかないため、空のまま |
 | `obtainableYearEndEventBadges` | 開催期間を `null` と判定するため空を返す |
 | `yearEndEventGuide` | 段階が `null` のため `null` を返す。ドロワーの印も業績画面の予告・案内も表示されない |
+| `hasUnreadYearEndEventGuide` | 段階が `null` のため `false` を返す。メニューに丸い印は出ない |
+| `YearEndEventGuideSeenMarker` | 段階が `null` のため早期リターンし、端末に何も書き込まない |
+| `SeenYearEndEventGuideStagesRepository` | 書き込む経路が上記しかないため、空のまま |
 | `dailyLoginBonusVP` | 従来の付与量 (1VP) を返す |
 | `ChatMessages.sendMessage` からの呼び出し | 上記により実質的に何もしない。`unawaited` のため送信処理も遅延しない |
 | 会話画面のダイアログ監視 | 状態が空リストのままのため、ダイアログは表示されない |
@@ -118,6 +121,10 @@ Remote Config を直接読むのは `yearEndEventStage2026To2027` だけとし�
 - 段階が未設定のとき、`tryAwardOnMessageSent` を呼んでも `EarnedBadgesRepository` と `VivaPointRepository` のいずれにも書き込みが発生しないこと
 - 段階が未設定のとき、ログインボーナスが 1VP であり、通知の `isYearEndEvent` が `false` であること
 - 段階が未設定のとき、`yearEndEventGuide` が `null` を返し、ドロワーの印も業績画面のカードも表示されないこと
+- 段階が未設定のとき、`hasUnreadYearEndEventGuide` が `false` を返し、メニューに丸い印が出ないこと
+- 段階が未設定のとき、`markCurrentStageAsSeen` を呼んでも既読が書き込まれないこと
+- 案内が画面外のキャッシュ領域で構築されただけでは既読にならず、スクロールして表示されると既読になること
+- 別の画面が上に重なっている間に案内の読み込みが終わっても既読にならず、戻ると既読になること
 - 開催前・開催後の段階では `currentYearEndEventPhase` が `null` を返し、バッジが付与されないこと
 
 ### 段階的なマージ順序
@@ -133,6 +140,7 @@ Remote Config を直接読むのは `yearEndEventStage2026To2027` だけとし�
 | 5 | ログインボーナスの増量と通知文言の切り替え、その単体テスト | 段階が `null` のため従来どおり |
 | 6 | デバッグ画面のタイル | Production-Release では非表示 |
 | 7 | 開催前の予告 (`YearEndEventStage` への `upcoming` / `ended` の追加、`YearEndEventGuide`、業績画面のカードとドロワーの印) | 段階を `upcoming` にするまで表示されない |
+| 8 | メニューの丸い印 (`SeenYearEndEventGuideStagesRepository`、`hasUnreadYearEndEventGuide`、`AppDrawerMenuButton`) | 段階を設定するまで `yearEndEventGuide` が `null` のため、印が出ない |
 
 3 がマージされ 4 が未マージの時点で段階を `yearEnd` にすると、バッジは付与されるが祝福が表示されない。**段階を開催中 (`yearEnd` / `newYear`) にしてよいのは、1 から 6 のすべてがマージされ、実機でバッジの獲得とダイアログの表示を確認した後**である。この前提は告知の手順とも一致する ([告知設計書](/doc/promotion/year-end-and-new-year-event.md) の「Remote Config を切り替えてから投稿する」を参照)。
 
@@ -538,6 +546,50 @@ Future<YearEndEventGuide?> yearEndEventGuide(Ref ref) async { /* ... */ }
 ヘッダーの称号の下に、開催前は「イベント開催予定」、開催中は「イベント開催中」の印を添える。
 
 いずれも取得に失敗した場合は表示しない。案内が出ないだけで、業績画面やドロワーの他の内容には影響しない。
+
+**配置**: `client/lib/ui/component/app_drawer_menu_button.dart` (新規)
+
+ホーム画面の左上のメニューに、まだ見ていない予告・案内があることを示す丸い印を添えるボタン。ドロワーの印はメニューを開かなければ目に入らないため、閉じた状態でも気づける合図を出す。印を添える以外は `Scaffold` が既定で表示するメニューボタンと同じに保つ。
+
+業績画面にも同じドロワーがあるが、そちらでは既定のボタンのままとする。予告・案内そのものが同じ画面に見えている状態で、別の場所へ誘う印を出す意味がないためである。
+
+印の色は、ドロワーの印に合わせて `colorScheme.tertiary` とする。`Badge` の既定色はエラー色であり、不具合や警告の通知に見えてしまう。丸い印は見た目でしか伝わらないため、読み上げ向けにツールチップへ説明を添える。
+
+#### 見たかどうかを段階ごとに持つ
+
+印は、案内を業績画面で見ると消える。見た後も残り続けると「まだ見ていないものがある」という意味を失い、次の段階に進んだときの印に気づいてもらえなくなるためである。
+
+**配置**: `client/lib/data/repository/seen_year_end_event_guide_stages_repository.dart` (新規)
+
+見た段階の集合を `SharedPreferences` に永続化する。見たか否かを 1 つの真偽値で持たず段階ごとに記録するのは、予告を見た後に開催が始まった場合のように、同じユーザーに対して案内の内容が入れ替わるためである。段階ごとに記録しておけば、内容が変わったときに改めて印を出せる。
+
+永続化のキーには、Remote Config のパラメーター名と同じく年を含める (`seenYearEndEventGuideStages2026To2027`)。使い回すと、本年の案内を見たユーザーに翌年の案内の印が出なくなる。
+
+**配置**: `client/lib/ui/feature/home/year_end_event_presenter.dart`
+
+印を出すか否かの判断と、見たことの記録を担うプロバイダーを追加する。
+
+```dart
+/// ホーム画面のメニューに、まだ見ていない案内がある印を出すか否か。
+@riverpod
+Future<bool> hasUnreadYearEndEventGuide(Ref ref) async { /* ... */ }
+
+/// 業績画面で案内を見たことを記録するプレゼンター。
+@riverpod
+class YearEndEventGuideSeenMarker extends _$YearEndEventGuideSeenMarker { /* ... */ }
+```
+
+印を出すのは、`yearEndEventGuide` が案内を返し、かついまの段階をまだ見ていない場合に限る。何を見せてよいかの判断は引き続き `yearEndEventGuide` に委ね、ここでは「見たか否か」だけを上乗せする。印だけが出て、メニューを開いても何もない、という食い違いを避けるためである。
+
+記録は `EventGuideSection` が行う。**構築されただけでは記録せず、案内が実際に画面に入ったことを確認してから記録する。** `ListView` は画面外のキャッシュ領域にある項目も構築するため、構築を条件にすると、横向きや小さい画面で案内が画面の下に隠れたまま印だけが消えうる。
+
+具体的には、フレームの描画後にスクロール領域と案内の矩形を突き合わせ、案内の高さ (スクロール領域が小さい場合はその高さ) の半分以上が重なっている場合にだけ記録する。端がわずかに覗いただけ、あるいは案内の下の余白だけが見えている状態では記録しない。画面外で構築された場合に備えてスクロール位置も購読し、スクロールで表示されたときに改めて判定する。
+
+あわせて、**この画面が最前面にある場合にだけ記録する**。別の画面が上に重なっている間もこの画面は組み立てられたまま残るため、案内の読み込みがその間に終わると、読まれないまま印が消えてしまう。重なりが外れた時点で改めて判定し、そこで記録する。
+
+描画中にプロバイダーを更新できないため、判定と記録はいずれもフレームの描画後に行う。
+
+記録に失敗した場合は、警告ログと Crashlytics への記録だけを行い、例外は握りつぶす。呼び出し元は結果を待ち受けないため伝播させると未処理例外になり、失敗してもメニューに印が残るだけで案内は読めるためである。次に業績画面を開いたときに改めて記録を試みる。
 
 ### 12. デバッグ機能
 

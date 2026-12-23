@@ -11,6 +11,7 @@ import 'package:house_worker/data/service/cavivara_profile_service.dart';
 import 'package:house_worker/ui/component/ai_answer_caution_dialog.dart';
 import 'package:house_worker/ui/component/animated_cavivara.dart';
 import 'package:house_worker/ui/component/app_drawer.dart';
+import 'package:house_worker/ui/component/app_drawer_menu_button.dart';
 import 'package:house_worker/ui/component/app_route_observer.dart';
 import 'package:house_worker/ui/component/cat_fur_bubble_painter.dart';
 import 'package:house_worker/ui/component/chat_bubble_design_extension.dart';
@@ -388,6 +389,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     final scaffold = Scaffold(
       appBar: AppBar(
+        leading: const AppDrawerMenuButton(),
         title: title,
         actions: [clearButton],
       ),
