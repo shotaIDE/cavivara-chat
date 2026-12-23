@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/supporter_title.dart';
+import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/ui/component/cavivara_portrait.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/component/supporter_title_caption.dart';
@@ -34,21 +35,16 @@ class AppDrawer extends ConsumerWidget {
         .value
         ?.currentTitle;
 
-    // 案内の公開が有効化されており、かつこれから獲得できるバッジが残っている
-    // 場合のみ印を出す
-    final hasOngoingEvent =
-        ref.watch(yearEndEventGuideBadgesProvider).value?.isNotEmpty ?? false;
+    // 予告・案内のどちらを出すかの判断はプロバイダーに集約されている。取得に
+    // 失敗した場合や公開が有効化されていない場合は null となり、印を出さない
+    final eventGuide = ref.watch(yearEndEventGuideProvider).value;
 
     return Drawer(
       child: SafeArea(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _buildHeader(
-              context,
-              currentTitle,
-              hasOngoingEvent: hasOngoingEvent,
-            ),
+            _buildHeader(context, currentTitle, eventGuide: eventGuide),
             const Divider(),
             _buildTalkTile(context),
             _buildCameraTile(context),
@@ -61,13 +57,13 @@ class AppDrawer extends ConsumerWidget {
 
   /// 額縁付きの肖像画と称号を表示し、タップで業績画面へ遷移するヘッダー。
   ///
-  /// イベントの開催中は印を添える。X での告知を見ていないユーザーにも、アプリを
-  /// 普通に使っているだけで開催に気づき、業績画面の案内までたどり着けるように
-  /// するためである。
+  /// イベントの開催前と開催中は印を添える。X での告知を見ていないユーザーにも、
+  /// アプリを普通に使っているだけでイベントに気づき、業績画面の予告・案内まで
+  /// たどり着けるようにするためである。
   Widget _buildHeader(
     BuildContext context,
     SupporterTitle? currentTitle, {
-    required bool hasOngoingEvent,
+    required YearEndEventGuide? eventGuide,
   }) {
     final header = Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -83,9 +79,9 @@ class AppDrawer extends ConsumerWidget {
             const SizedBox(height: 16),
             SupporterTitleCaption(title: currentTitle),
           ],
-          if (hasOngoingEvent) ...[
+          if (eventGuide != null) ...[
             const SizedBox(height: 12),
-            const _OngoingEventChip(),
+            _EventChip(guide: eventGuide),
           ],
         ],
       ),
@@ -147,13 +143,20 @@ class AppDrawer extends ConsumerWidget {
   }
 }
 
-/// イベントの開催中であることを示す控えめな印
-class _OngoingEventChip extends StatelessWidget {
-  const _OngoingEventChip();
+/// イベントの開催予定・開催中を示す控えめな印
+class _EventChip extends StatelessWidget {
+  const _EventChip({required this.guide});
+
+  final YearEndEventGuide guide;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
+    final (IconData icon, String label) = switch (guide) {
+      YearEndEventGuideUpcoming() => (Icons.event, 'イベント開催予定'),
+      YearEndEventGuideOngoing() => (Icons.celebration, 'イベント開催中'),
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -164,14 +167,10 @@ class _OngoingEventChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.celebration,
-            size: 16,
-            color: theme.colorScheme.onTertiaryContainer,
-          ),
+          Icon(icon, size: 16, color: theme.colorScheme.onTertiaryContainer),
           const SizedBox(width: 6),
           Text(
-            'イベント開催中',
+            label,
             style: theme.textTheme.labelMedium?.copyWith(
               color: theme.colorScheme.onTertiaryContainer,
               fontWeight: FontWeight.bold,

@@ -1,5 +1,7 @@
+import 'package:collection/collection.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:house_worker/data/model/remote_config_snapshot.dart';
+import 'package:house_worker/data/model/year_end_event_stage.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -112,65 +114,52 @@ bool enablePlectrumConcertVol11Badge(Ref ref) {
   }
 }
 
-/// 年末年始イベントの年の瀬の期間を開催中か否か
+/// 年末年始イベントの進行段階
 ///
-/// デフォルト値は false。`getBool` は未設定時に false を返すため、Remote Config に
-/// 値が設定されていない場合は期間外として扱う。このフラグが true である期間を
-/// 年の瀬の期間とみなし、アプリ側では日付を判定しない。端末の時刻を変えるだけで
-/// 期間外に獲得できてしまうことを避けるためである。
+/// Remote Config には [YearEndEventStage] の列挙子の名前を設定する。未設定の場合
+/// (`getString` が空文字を返す場合) と、解釈できない値が設定された場合は null を
+/// 返し、イベントを動かさない。パラメーターを作成し忘れた状態でリリースしても
+/// イベントが始まらないようにするためである。
+///
+/// 期間ごとに独立したフラグを持たず 1 つの値にしているのは、開催前・年の瀬・
+/// 年明け・開催後が互いに排他であり、複数が同時に有効になる状態を設定として
+/// 表せないようにするためである。
+///
+/// 段階はこのパラメーターだけで決まり、アプリ側では日付を判定しない。端末の時刻を
+/// 変えるだけで期間外に獲得できてしまうことを避けるためである。
 ///
 /// Firebase が初期化されていない場合（初期化に失敗した場合や、単体テストの実行時）は
 /// `FirebaseRemoteConfig.instance` が例外を投げる。この設定はチャットの送信経路から
 /// 参照されるため、例外を送出すると会話自体が失敗する。Firebase の初期化に失敗しても
-/// アプリを続行する方針に合わせ、期間外にフォールバックする。
+/// アプリを続行する方針に合わせ、イベントを動かさない側にフォールバックする。
 @riverpod
-bool enableYearEndEvent2026(Ref ref) {
+YearEndEventStage? yearEndEventStage2026To2027(Ref ref) {
+  final String rawStage;
   try {
-    return FirebaseRemoteConfig.instance.getBool(
-      RemoteConfigParameterKey.enableYearEndEvent2026.name,
+    rawStage = FirebaseRemoteConfig.instance.getString(
+      RemoteConfigParameterKey.yearEndEventStage2026To2027.name,
     );
   } on Exception catch (e) {
-    _logger.warning('Remote Config から年末年始イベント（年の瀬）の設定を取得できませんでした', e);
+    _logger.warning('Remote Config から年末年始イベントの段階を取得できませんでした', e);
 
-    return false;
+    return null;
   }
-}
 
-/// 年末年始イベントの年明けの期間を開催中か否か
-///
-/// 扱いは [enableYearEndEvent2026] と同じ。
-@riverpod
-bool enableNewYearEvent2027(Ref ref) {
-  try {
-    return FirebaseRemoteConfig.instance.getBool(
-      RemoteConfigParameterKey.enableNewYearEvent2027.name,
-    );
-  } on Exception catch (e) {
-    _logger.warning('Remote Config から年末年始イベント（年明け）の設定を取得できませんでした', e);
-
-    return false;
+  if (rawStage.isEmpty) {
+    return null;
   }
-}
 
-/// 年末年始イベントの案内をアプリ内に表示するか否か
-///
-/// デフォルト値は false。開催を制御するフラグとは独立させ、バッジの付与を
-/// 始めてから案内を出すまでの間を運用で調整できるようにする。案内の文言や
-/// 見た目を確かめてから公開したい場合にも、開催そのものを止めずに済む。
-///
-/// 扱いは [enableYearEndEvent2026] と同じく、取得できない場合は表示しない側に
-/// フォールバックする。
-@riverpod
-bool enableYearEndEventGuide2026To2027(Ref ref) {
-  try {
-    return FirebaseRemoteConfig.instance.getBool(
-      RemoteConfigParameterKey.enableYearEndEventGuide2026To2027.name,
-    );
-  } on Exception catch (e) {
-    _logger.warning('Remote Config から年末年始イベントの案内の設定を取得できませんでした', e);
+  final stage = YearEndEventStage.values.firstWhereOrNull(
+    (stage) => stage.name == rawStage,
+  );
+  if (stage == null) {
+    // 誤った値でイベントが動くことは避けるが、設定ミスに気づけるよう記録は残す。
+    _logger.warning('年末年始イベントの段階に未対応の値が設定されています: $rawStage');
 
-    return false;
+    return null;
   }
+
+  return stage;
 }
 
 /// Remote Config の現在の状態

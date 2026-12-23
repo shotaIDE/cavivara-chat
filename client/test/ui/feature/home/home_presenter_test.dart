@@ -10,6 +10,7 @@ import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/initial_chat_suggestions_config.dart';
 import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/model/send_message_exception.dart';
+import 'package:house_worker/data/model/year_end_event_stage.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/ai_chat_service.dart';
@@ -88,9 +89,8 @@ void main() {
             (ref) => testCavivaraProfile,
           ),
           // 送信完了後に年末年始イベントの開催状況を参照する。Remote Config は
-          // Firebase の初期化を必要とするため、期間外として値を上書きする。
-          enableYearEndEvent2026Provider.overrideWith((_) => false),
-          enableNewYearEvent2027Provider.overrideWith((_) => false),
+          // Firebase の初期化を必要とするため、未設定として値を上書きする。
+          yearEndEventStage2026To2027Provider.overrideWith((_) => null),
         ],
       );
     });
@@ -992,8 +992,9 @@ void main() {
     ProviderContainer createContainer({required bool isYearEndEvent}) {
       return ProviderContainer(
         overrides: [
-          enableYearEndEvent2026Provider.overrideWith((_) => isYearEndEvent),
-          enableNewYearEvent2027Provider.overrideWith((_) => false),
+          yearEndEventStage2026To2027Provider.overrideWith(
+            (_) => isYearEndEvent ? YearEndEventStage.yearEnd : null,
+          ),
         ],
       );
     }
@@ -1124,8 +1125,9 @@ void main() {
                     tags: ['test'],
                   ),
                 ),
-                enableYearEndEvent2026Provider.overrideWith((_) => true),
-                enableNewYearEvent2027Provider.overrideWith((_) => false),
+                yearEndEventStage2026To2027Provider.overrideWith(
+                  (_) => YearEndEventStage.yearEnd,
+                ),
               ],
             )
             // 付与結果を読み取る前にプロバイダーが破棄されないよう、監視しておく。
@@ -1210,8 +1212,7 @@ void main() {
               tags: ['test'],
             ),
           ),
-          enableYearEndEvent2026Provider.overrideWith((_) => false),
-          enableNewYearEvent2027Provider.overrideWith((_) => false),
+          yearEndEventStage2026To2027Provider.overrideWith((_) => null),
         ],
       );
       addTearDown(offContainer.dispose);

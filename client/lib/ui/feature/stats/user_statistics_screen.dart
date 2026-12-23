@@ -15,7 +15,7 @@ import 'package:house_worker/ui/feature/settings/settings_screen.dart';
 import 'package:house_worker/ui/feature/settings/support_cavivara_presenter.dart';
 import 'package:house_worker/ui/feature/settings/support_cavivara_screen.dart';
 import 'package:house_worker/ui/feature/stats/badge_detail_dialog.dart';
-import 'package:house_worker/ui/feature/stats/ongoing_event_section.dart';
+import 'package:house_worker/ui/feature/stats/event_guide_section.dart';
 import 'package:material_ui/material_ui.dart';
 
 class UserStatisticsScreen extends ConsumerWidget {
@@ -76,7 +76,7 @@ class UserStatisticsScreen extends ConsumerWidget {
               animate: true,
             ),
             const SizedBox(height: 32),
-            OngoingEventSection(
+            EventGuideSection(
               onTalk: () {
                 Navigator.of(context).pushAndRemoveUntil(
                   HomeScreen.route(),
