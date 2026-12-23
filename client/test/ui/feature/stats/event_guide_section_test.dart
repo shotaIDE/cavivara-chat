@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/year_end_event_guide.dart';
@@ -85,6 +87,43 @@ void main() {
       // 画面外に置かれていながら構築されている、という前提を確かめる
       expect(find.byType(EventGuideSection), findsOneWidget);
       expect(await readSeenStages(), isEmpty);
+    });
+
+    testWidgets('別の画面が上に重なっている間は、見たものとして記録されないこと', (tester) async {
+      // 案内の読み込みが終わる前に別の画面へ移ると、この画面は組み立てられたまま
+      // 残り、案内が描かれる。読まれていないため、戻るまでは記録しない。
+      final guideCompleter = Completer<YearEndEventGuide?>();
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          yearEndEventStage2026To2027Provider.overrideWith(
+            (_) => YearEndEventStage.upcoming,
+          ),
+          yearEndEventGuideProvider.overrideWith((_) => guideCompleter.future),
+        ],
+      );
+
+      await tester.pumpWidget(createScreen(spaceAboveGuide: 0));
+      await tester.pump();
+
+      final navigator =
+          Navigator.of(tester.element(find.byType(EventGuideSection)))..push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('別の画面')),
+            ),
+          );
+      await tester.pumpAndSettle();
+
+      guideCompleter.complete(const YearEndEventGuide.upcoming());
+      await tester.pumpAndSettle();
+
+      expect(await readSeenStages(), isEmpty);
+
+      // 戻れば読める状態になるため、改めて判定して記録する
+      navigator.pop();
+      await tester.pumpAndSettle();
+
+      expect(await readSeenStages(), {YearEndEventStage.upcoming});
     });
 
     testWidgets('スクロールして表示されたら、見たものとして記録されること', (tester) async {

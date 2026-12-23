@@ -39,6 +39,9 @@ class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
   /// 変わった場合は、改めて記録する。
   YearEndEventGuide? _markedGuide;
 
+  /// この画面が最前面にあるか否か
+  bool _isCurrentRoute = true;
+
   /// この案内を載せているスクロール位置
   ///
   /// 画面外で構築された案内が、スクロールで表示されたときに記録するために購読する。
@@ -71,6 +74,12 @@ class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
     // 表示できなくなることを避ける。
     final guide = ref.watch(yearEndEventGuideProvider).value;
     _displayedGuide = guide;
+
+    // この画面が最前面にあるか。別の画面が上に重なっている間は、案内が描かれても
+    // 読まれていないため、既読にしない。重なりが外れるとこの値が変わって再構築され、
+    // 改めて判定される。
+    _isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+
     if (guide == null) {
       return const SizedBox.shrink();
     }
@@ -127,10 +136,11 @@ class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _markAsSeenIfVisible());
   }
 
-  /// 案内が画面に入っていれば、見たものとして記録してメニューの印を消す。
+  /// 案内が読める状態で画面に入っていれば、見たものとして記録して印を消す。
   ///
   /// 構築されただけでは記録しない。[ListView] は画面外のキャッシュ領域にある項目も
-  /// 構築するため、構築を条件にすると、読めていない案内の印が消えてしまう。
+  /// 構築し、別の画面が上に重なっている間もこの画面は組み立てられたまま残るため、
+  /// 構築を条件にすると、読めていない案内の印が消えてしまう。
   void _markAsSeenIfVisible() {
     if (!mounted) {
       return;
@@ -141,7 +151,7 @@ class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
       return;
     }
 
-    if (!_isVisible()) {
+    if (!_isCurrentRoute || !_isVisible()) {
       return;
     }
 
