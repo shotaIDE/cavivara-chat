@@ -1,0 +1,93 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:house_worker/data/model/year_end_event_guide.dart';
+import 'package:house_worker/data/model/year_end_event_stage.dart';
+import 'package:house_worker/data/repository/seen_year_end_event_guide_stages_repository.dart';
+import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
+import 'package:house_worker/ui/feature/stats/event_guide_section.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+void main() {
+  group('EventGuideSection', () {
+    late ProviderContainer container;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+
+      // Remote Config は Firebase の初期化を必要とするため、値を上書きする。
+      container = ProviderContainer(
+        overrides: [
+          yearEndEventStage2026To2027Provider.overrideWith(
+            (_) => YearEndEventStage.upcoming,
+          ),
+          yearEndEventGuideProvider.overrideWith(
+            (_) => const YearEndEventGuide.upcoming(),
+          ),
+        ],
+      );
+    });
+
+    tearDown(() {
+      container.dispose();
+    });
+
+    /// 業績画面と同じく、スクロールする一覧の中に案内を置いた画面を作る。
+    ///
+    /// [spaceAboveGuide] は案内より上に積む高さ。画面の高さ (既定で 600) を超える
+    /// 値を指定すると、案内は画面外に置かれる。
+    Widget createScreen({required double spaceAboveGuide}) {
+      return UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                SizedBox(height: spaceAboveGuide),
+                EventGuideSection(onTalk: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<Set<YearEndEventStage>> readSeenStages() {
+      return container.read(
+        seenYearEndEventGuideStagesRepositoryProvider.future,
+      );
+    }
+
+    testWidgets('画面に表示されたら、見たものとして記録されること', (tester) async {
+      await tester.pumpWidget(createScreen(spaceAboveGuide: 0));
+      await tester.pumpAndSettle();
+
+      expect(await readSeenStages(), {YearEndEventStage.upcoming});
+    });
+
+    testWidgets('画面外で構築されただけでは、見たものとして記録されないこと', (tester) async {
+      // ListView は画面外のキャッシュ領域にある項目も構築する。構築されただけで
+      // 記録すると、読めていない案内の印が消えてしまう。
+      await tester.pumpWidget(createScreen(spaceAboveGuide: 700));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EventGuideSection), findsOneWidget);
+      expect(await readSeenStages(), isEmpty);
+    });
+
+    testWidgets('スクロールして表示されたら、見たものとして記録されること', (tester) async {
+      await tester.pumpWidget(createScreen(spaceAboveGuide: 700));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+
+      expect(await readSeenStages(), {YearEndEventStage.upcoming});
+    });
+  });
+}

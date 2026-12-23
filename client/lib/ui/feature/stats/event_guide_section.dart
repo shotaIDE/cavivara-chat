@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
@@ -29,22 +30,57 @@ class EventGuideSection extends ConsumerStatefulWidget {
 }
 
 class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
+  /// いま描画している案内
+  YearEndEventGuide? _displayedGuide;
+
   /// 見たものとして記録済みの案内
   ///
   /// 同じ案内を描画のたびに記録しないために持つ。段階が切り替わって案内の内容が
   /// 変わった場合は、改めて記録する。
   YearEndEventGuide? _markedGuide;
 
+  /// この案内を載せているスクロール位置
+  ///
+  /// 画面外で構築された案内が、スクロールで表示されたときに記録するために購読する。
+  ScrollPosition? _scrollPosition;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final scrollPosition = Scrollable.maybeOf(context)?.position;
+    if (scrollPosition == _scrollPosition) {
+      return;
+    }
+
+    _scrollPosition?.removeListener(_onScroll);
+    _scrollPosition = scrollPosition;
+    _scrollPosition?.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollPosition?.removeListener(_onScroll);
+
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     // 取得に失敗した場合は案内を出さない。業績画面の他の内容まで巻き添えで
     // 表示できなくなることを避ける。
     final guide = ref.watch(yearEndEventGuideProvider).value;
+    _displayedGuide = guide;
     if (guide == null) {
       return const SizedBox.shrink();
     }
 
-    _markAsSeen(guide);
+    if (_markedGuide != guide) {
+      // 描画中にプロバイダーを更新できないため、フレームの描画後に判定する。
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _markAsSeenIfVisible(),
+      );
+    }
 
     final theme = Theme.of(context);
 
@@ -79,29 +115,80 @@ class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
     );
   }
 
-  /// 案内を表示したことを記録し、メニューの印を消す。
+  /// スクロールに追従して、案内が画面に入ったかを判定する。
   ///
-  /// 描画中にプロバイダーを更新できないため、フレームの描画後に記録する。実際に
-  /// この画面に案内を描いてから記録するため、印だけが消えて案内を読めていない、
-  /// ということは起きない。
-  void _markAsSeen(YearEndEventGuide guide) {
-    if (_markedGuide == guide) {
+  /// スクロール中の通知はレイアウトの途中で届くことがあり、その時点では案内の
+  /// 位置を取得できない。フレームの描画後に判定する。
+  void _onScroll() {
+    if (_displayedGuide == null || _markedGuide == _displayedGuide) {
       return;
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => _markAsSeenIfVisible());
+  }
+
+  /// 案内が画面に入っていれば、見たものとして記録してメニューの印を消す。
+  ///
+  /// 構築されただけでは記録しない。[ListView] は画面外のキャッシュ領域にある項目も
+  /// 構築するため、構築を条件にすると、読めていない案内の印が消えてしまう。
+  void _markAsSeenIfVisible() {
+    if (!mounted) {
+      return;
+    }
+
+    final guide = _displayedGuide;
+    if (guide == null || _markedGuide == guide) {
+      return;
+    }
+
+    if (!_isVisible()) {
+      return;
+    }
+
     _markedGuide = guide;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
+    // 記録の失敗はプレゼンター側で握りつぶすため、ここでは待ち受けない。
+    unawaited(
+      ref
+          .read(yearEndEventGuideSeenMarkerProvider.notifier)
+          .markCurrentStageAsSeen(),
+    );
+  }
 
-      // 記録の失敗はプレゼンター側で握りつぶすため、ここでは待ち受けない。
-      unawaited(
-        ref
-            .read(yearEndEventGuideSeenMarkerProvider.notifier)
-            .markCurrentStageAsSeen(),
-      );
-    });
+  /// 案内が画面に入っているか否か。
+  ///
+  /// 端がわずかに覗いただけでは、読めたとは言えないため記録しない。案内の下の
+  /// 余白だけが見えている状態で印が消えることを避ける。
+  bool _isVisible() {
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) {
+      return false;
+    }
+
+    final guideBounds =
+        renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    final visibleBounds = _visibleBounds();
+    if (!guideBounds.overlaps(visibleBounds)) {
+      return false;
+    }
+
+    final visibleHeight = guideBounds.intersect(visibleBounds).height;
+    final requiredHeight =
+        math.min(guideBounds.height, visibleBounds.height) / 2;
+
+    return visibleHeight >= requiredHeight;
+  }
+
+  /// 案内が見えうる範囲。
+  ///
+  /// スクロール領域に載っている場合はその範囲、それ以外は画面全体とする。
+  Rect _visibleBounds() {
+    final viewport = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (viewport is RenderBox && viewport.hasSize) {
+      return viewport.localToGlobal(Offset.zero) & viewport.size;
+    }
+
+    return Offset.zero & MediaQuery.sizeOf(context);
   }
 }
 
