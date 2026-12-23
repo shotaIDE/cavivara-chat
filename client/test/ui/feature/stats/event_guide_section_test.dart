@@ -37,22 +37,26 @@ void main() {
       container.dispose();
     });
 
-    /// 業績画面と同じく、スクロールする一覧の中に案内を置いた画面を作る。
+    /// 業績画面と同じく、スクロールする内容の中に案内を置いた画面を作る。
     ///
     /// [spaceAboveGuide] は案内より上に積む高さ。画面の高さ (既定で 600) を超える
-    /// 値を指定すると、案内は画面外に置かれる。画面外でも構築されることを確実に
-    /// するため、キャッシュ領域を広げておく。
+    /// 値を指定すると、案内は構築されたまま画面外に置かれる。
+    ///
+    /// 画面外でも必ず構築される状態を作るため、項目を遅延構築しない
+    /// [SingleChildScrollView] を使う。業績画面の [ListView] も、画面外の
+    /// キャッシュ領域にある項目は同じく構築される。
     Widget createScreen({required double spaceAboveGuide}) {
       return UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           home: Scaffold(
-            body: ListView(
-              scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
-              children: [
-                SizedBox(height: spaceAboveGuide),
-                EventGuideSection(onTalk: () {}),
-              ],
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  SizedBox(height: spaceAboveGuide),
+                  EventGuideSection(onTalk: () {}),
+                ],
+              ),
             ),
           ),
         ),
@@ -73,8 +77,8 @@ void main() {
     });
 
     testWidgets('画面外で構築されただけでは、見たものとして記録されないこと', (tester) async {
-      // ListView は画面外のキャッシュ領域にある項目も構築する。構築されただけで
-      // 記録すると、読めていない案内の印が消えてしまう。
+      // 業績画面の ListView は、画面外のキャッシュ領域にある項目も構築する。
+      // 構築されただけで記録すると、読めていない案内の印が消えてしまう。
       await tester.pumpWidget(createScreen(spaceAboveGuide: 700));
       await tester.pumpAndSettle();
 
@@ -87,7 +91,10 @@ void main() {
       await tester.pumpWidget(createScreen(spaceAboveGuide: 700));
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -400),
+      );
       await tester.pumpAndSettle();
 
       expect(await readSeenStages(), {YearEndEventStage.upcoming});
