@@ -26,6 +26,7 @@
     --app-on-primary: #ffffff;
     --app-tertiary-container: #f8dfa4;
     --app-on-tertiary-container: #251a00;
+    --app-tertiary: #6c5d2f;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -224,6 +225,30 @@
     font-weight: 700;
   }
 
+  /* ホーム画面のメニュー */
+  .app-bar-mock {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--app-surface);
+    border: 1px solid var(--app-outline);
+    border-radius: 12px;
+    color: var(--app-on-surface);
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .menu-icon { position: relative; font-size: 1.15rem; line-height: 1; }
+  .menu-icon .dot {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--app-tertiary);
+  }
+  .app-bar-mock .trailing { margin-left: auto; color: var(--app-on-surface-variant); }
+
   .copy {
     background: var(--surface-sub);
     border: 1px dashed var(--border);
@@ -252,7 +277,7 @@
 
 <h1>年末年始イベント アプリ内導線 レビュー</h1>
 <p class="lead">
-  業績画面のカードとドロワーの印を、実装と同じ文言・同じ構成で確認するページ。
+  業績画面のカードと、メニュー・ドロワーの印を、実装と同じ文言・同じ構成で確認するページ。
   正本は <code>doc/requirement/year-end-and-new-year-event.md</code> と
   <code>client/lib/ui/feature/stats/event_guide_section.dart</code> であり、文言を変更したときは両方を更新する。
 </p>
@@ -263,6 +288,7 @@
     <li>開催前の予告と開催中の案内が、それぞれ何を見せて何を見せないか</li>
     <li>文言に<a href="../requirement/year-end-and-new-year-event.md">配慮方針</a>の禁止語が含まれていないこと (ページ下部で自動判定)</li>
     <li>段階ごとに、何が表示されるか</li>
+    <li>メニューの印が、どの状態で出てどの状態で消えるか</li>
   </ul>
 </div>
 
@@ -370,6 +396,47 @@
   </div>
 </div>
 
+<h2>メニューの丸い印</h2>
+
+<div class="case">
+  <div class="case-head">
+    <span class="case-title">ホーム画面の左上のメニューに添える</span>
+    <span class="case-flag">開催前 / 開催中</span>
+  </div>
+  <div class="case-body" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+    <div>
+      <div class="device-label">まだ案内を見ていないとき</div>
+      <div class="device">
+        <div class="app-bar-mock">
+          <span class="menu-icon">☰<span class="dot"></span></span>
+          <span>カヴィヴァラさん</span>
+          <span class="trailing">🗑</span>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="device-label">業績画面で案内を見た後</div>
+      <div class="device">
+        <div class="app-bar-mock">
+          <span class="menu-icon">☰</span>
+          <span>カヴィヴァラさん</span>
+          <span class="trailing">🗑</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <strong>この印で守っていること</strong>
+  <ul>
+    <li>文言を持たず、何かあることだけを伝える。何のイベントかはドロワーと業績画面で知らせる</li>
+    <li>業績画面で予告・案内を見ると消える。見た後も残ると「まだ見ていないものがある」という意味を失うため</li>
+    <li>段階ごとに判定する。予告を見た後に開催が始まれば、案内の内容が変わるため改めて付く</li>
+    <li>色はドロワーの印と同じ系統に合わせる。エラー色の赤は、不具合の通知に見えるため使わない</li>
+  </ul>
+</div>
+
 <h2>ドロワーの印</h2>
 
 <div class="case">
@@ -403,7 +470,7 @@
 
 <h2>禁止語の判定</h2>
 <p class="lead">
-  要件定義書「配慮方針」の禁止語が、上に描画したカードと印の文言に含まれていないかを自動で判定する。判定の対象は実際に表示された文字列であるため、スクリプトの定数を編集した場合も、HTML に直接書いた見出し・ボタン・印の文言を編集した場合も、再読み込みで再判定される。
+  要件定義書「配慮方針」の禁止語が、上に描画したカードと印の文言に含まれていないかを自動で判定する。メニューの印は文言を持たないため、判定の対象にならない。判定の対象は実際に表示された文字列であるため、スクリプトの定数を編集した場合も、HTML に直接書いた見出し・ボタン・印の文言を編集した場合も、再読み込みで再判定される。
 </p>
 <div class="checks" id="checks-all"></div>
 

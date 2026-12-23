@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:house_worker/data/model/app_badge.dart';
 import 'package:house_worker/data/model/year_end_event_guide.dart';
@@ -16,20 +18,33 @@ import 'package:material_ui/material_ui.dart';
 /// 予告・案内のいずれも公開が有効化されていない場合は何も表示しない。開催中の案内は
 /// 獲得できるバッジが残っていない場合にも表示せず、期間が終われば消えるため、
 /// 取り逃したユーザーに獲得できなかったバッジを見せ続けることはない。
-class EventGuideSection extends ConsumerWidget {
+class EventGuideSection extends ConsumerStatefulWidget {
   const EventGuideSection({required this.onTalk, super.key});
 
   /// カヴィヴァラさんと話す導線が選ばれたときの処理
   final VoidCallback onTalk;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<EventGuideSection> createState() => _EventGuideSectionState();
+}
+
+class _EventGuideSectionState extends ConsumerState<EventGuideSection> {
+  /// 見たものとして記録済みの案内
+  ///
+  /// 同じ案内を描画のたびに記録しないために持つ。段階が切り替わって案内の内容が
+  /// 変わった場合は、改めて記録する。
+  YearEndEventGuide? _markedGuide;
+
+  @override
+  Widget build(BuildContext context) {
     // 取得に失敗した場合は案内を出さない。業績画面の他の内容まで巻き添えで
     // 表示できなくなることを避ける。
     final guide = ref.watch(yearEndEventGuideProvider).value;
     if (guide == null) {
       return const SizedBox.shrink();
     }
+
+    _markAsSeen(guide);
 
     final theme = Theme.of(context);
 
@@ -40,7 +55,10 @@ class EventGuideSection extends ConsumerWidget {
       ),
       YearEndEventGuideOngoing(:final obtainableBadges) => (
         '開催中のイベント',
-        _OngoingEventCard(obtainableBadges: obtainableBadges, onTalk: onTalk),
+        _OngoingEventCard(
+          obtainableBadges: obtainableBadges,
+          onTalk: widget.onTalk,
+        ),
       ),
     };
 
@@ -59,6 +77,31 @@ class EventGuideSection extends ConsumerWidget {
         const SizedBox(height: 48),
       ],
     );
+  }
+
+  /// 案内を表示したことを記録し、メニューの印を消す。
+  ///
+  /// 描画中にプロバイダーを更新できないため、フレームの描画後に記録する。実際に
+  /// この画面に案内を描いてから記録するため、印だけが消えて案内を読めていない、
+  /// ということは起きない。
+  void _markAsSeen(YearEndEventGuide guide) {
+    if (_markedGuide == guide) {
+      return;
+    }
+    _markedGuide = guide;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+
+      // 記録の失敗はプレゼンター側で握りつぶすため、ここでは待ち受けない。
+      unawaited(
+        ref
+            .read(yearEndEventGuideSeenMarkerProvider.notifier)
+            .markCurrentStageAsSeen(),
+      );
+    });
   }
 }
 

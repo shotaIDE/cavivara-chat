@@ -6,6 +6,7 @@ import 'package:house_worker/data/model/year_end_event_guide.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/model/year_end_event_stage.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
+import 'package:house_worker/data/repository/seen_year_end_event_guide_stages_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/error_report_service.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
@@ -151,6 +152,84 @@ Future<YearEndEventGuide?> _ongoingGuide(Ref ref) async {
   }
 
   return YearEndEventGuide.ongoing(obtainableBadges: obtainableBadges);
+}
+
+/// ホーム画面のメニューに、まだ見ていない案内がある印を出すか否か。
+///
+/// 出すのは、案内が表示される状態であり、かついまの段階の案内を業績画面でまだ
+/// 見ていない場合に限る。何を見せてよいかの判断は [yearEndEventGuide] に委ね、
+/// ここでは「見たか否か」だけを上乗せする。印だけが出て開いても何もない、
+/// という食い違いを避けるためである。
+///
+/// 見た後も印が残り続けると、印が「新しいものがある」という意味を失うため、
+/// 一度見た段階では出さない。段階が変われば案内の内容も変わるため、改めて出す。
+@riverpod
+Future<bool> hasUnreadYearEndEventGuide(Ref ref) async {
+  final stage = ref.watch(yearEndEventStage2026To2027Provider);
+  if (stage == null) {
+    return false;
+  }
+
+  final guideFuture = ref.watch(yearEndEventGuideProvider.future);
+  final seenStagesFuture = ref.watch(
+    seenYearEndEventGuideStagesRepositoryProvider.future,
+  );
+
+  final guide = await guideFuture;
+  if (guide == null) {
+    return false;
+  }
+
+  final seenStages = await seenStagesFuture;
+
+  return !seenStages.contains(stage);
+}
+
+/// 業績画面で案内を見たことを記録するプレゼンター。
+///
+/// 記録した段階の印は、以降 [hasUnreadYearEndEventGuide] が出さなくなる。
+@riverpod
+class YearEndEventGuideSeenMarker extends _$YearEndEventGuideSeenMarker {
+  @override
+  void build() {
+    // 記録の途中 (await 後) にリポジトリが破棄されないよう、購読してこの
+    // プロバイダーの生存期間中は保持する。`watch` では記録した瞬間に自身が
+    // 再構築され、保持が解けてしまう。
+    ref.listen(seenYearEndEventGuideStagesRepositoryProvider, (_, _) {});
+  }
+
+  /// いまの段階の案内を見たものとして記録する。
+  ///
+  /// 案内が表示されない段階では何もしない。
+  Future<void> markCurrentStageAsSeen() async {
+    final stage = ref.read(yearEndEventStage2026To2027Provider);
+    if (stage == null) {
+      return;
+    }
+
+    final repository = ref.read(
+      seenYearEndEventGuideStagesRepositoryProvider.notifier,
+    );
+    final errorReportService = ref.read(errorReportServiceProvider);
+
+    // 呼び出し元はこのプロバイダーを監視しないため、記録の途中で破棄されうる。
+    // 破棄されると保持しているリポジトリも併せて破棄されるため、記録が終わるまで
+    // 明示的に保持する。
+    final keepAliveLink = ref.keepAlive();
+
+    try {
+      await repository.markAsSeen(stage);
+    } on Exception catch (e, stack) {
+      // 呼び出し元は結果を待ち受けないため、例外を伝播させると未処理例外になる。
+      // 記録できなくてもメニューに印が残るだけで案内は読めるため、記録だけ行って
+      // 握りつぶす。次に業績画面を開いたときに改めて記録を試みる。
+      _logger.warning('年末年始イベントの案内を見たことを記録できませんでした', e);
+
+      unawaited(errorReportService.recordError(e, stack));
+    } finally {
+      keepAliveLink.close();
+    }
+  }
 }
 
 /// 獲得した年末年始イベントのバッジのうち、まだ祝福を表示していないもの。
