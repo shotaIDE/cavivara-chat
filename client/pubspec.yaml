@@ -48,7 +48,7 @@ dependencies:
   # Material のウィジェットは material_ui パッケージに移動した。
   material_ui: 1.14.0
   mobile_scanner: 7.4.0
-  package_info_plus: 10.2.1
+  package_info_plus: 10.2.2
   purchases_flutter: 10.10.1
   riverpod: 3.5.0
   riverpod_annotation: 4.0.8
