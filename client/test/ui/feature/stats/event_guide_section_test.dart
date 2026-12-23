@@ -40,13 +40,15 @@ void main() {
     /// 業績画面と同じく、スクロールする一覧の中に案内を置いた画面を作る。
     ///
     /// [spaceAboveGuide] は案内より上に積む高さ。画面の高さ (既定で 600) を超える
-    /// 値を指定すると、案内は画面外に置かれる。
+    /// 値を指定すると、案内は画面外に置かれる。画面外でも構築されることを確実に
+    /// するため、キャッシュ領域を広げておく。
     Widget createScreen({required double spaceAboveGuide}) {
       return UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           home: Scaffold(
             body: ListView(
+              scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
               children: [
                 SizedBox(height: spaceAboveGuide),
                 EventGuideSection(onTalk: () {}),
@@ -76,6 +78,7 @@ void main() {
       await tester.pumpWidget(createScreen(spaceAboveGuide: 700));
       await tester.pumpAndSettle();
 
+      // 画面外に置かれていながら構築されている、という前提を確かめる
       expect(find.byType(EventGuideSection), findsOneWidget);
       expect(await readSeenStages(), isEmpty);
     });
