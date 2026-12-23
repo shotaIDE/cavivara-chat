@@ -88,12 +88,22 @@ typedef YearEndEventSchedule = ({String phaseName, String period});
 
 /// 予告に表示する各期間の日程
 ///
-/// 日付は表示のためだけに持つ。開催しているか否かの判定には一切使わず、従来どおり
-/// Remote Config のフラグで決める。端末の時刻を変えても獲得できる期間は変わらない。
+/// 日付は表示のためだけに持つ。開催しているか否かの判定には一切使わず、Remote
+/// Config の段階で決める。端末の時刻を変えても獲得できる期間は変わらない。
 const List<YearEndEventSchedule> yearEndEventSchedules = [
   (phaseName: '年の瀬', period: '12/26 〜 12/31'),
   (phaseName: '年明け', period: '1/1 〜 1/7'),
 ];
+
+/// 予告に表示する日程の但し書き
+///
+/// 実際の開催と終了は運営側の切り替えで決まるため、表示している日程とずれること
+/// がある。あらかじめ前後しうると伝えておき、ずれた場合に「予告と違う」と
+/// 受け取られないようにする。
+///
+/// 日程が動くこと自体をカヴィヴァラさんの留守番の都合として置き、ユーザーの
+/// 予定や過ごし方には触れない。
+const upcomingEventScheduleNote = '留守番の日程は、前後することがあります。';
 
 /// 開催前の予告のカード
 ///
@@ -121,6 +131,13 @@ class _UpcomingEventCard extends StatelessWidget {
       ),
     );
 
+    final scheduleNote = Text(
+      upcomingEventScheduleNote,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -139,6 +156,8 @@ class _UpcomingEventCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            const SizedBox(height: 4),
+            scheduleNote,
           ],
         ),
       ),

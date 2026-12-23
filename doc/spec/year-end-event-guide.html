@@ -164,6 +164,11 @@
   .schedule-row .ic { color: var(--app-on-surface-variant); }
   .schedule-row .phase { font-weight: 700; }
   .schedule-row .period { color: var(--app-on-surface-variant); }
+  .schedule-note {
+    margin-top: 4px;
+    font-size: 0.78rem;
+    color: var(--app-on-surface-variant);
+  }
 
   .badge-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .badge-icon {
@@ -313,6 +318,7 @@
           <div class="event-name" id="upcoming-name"></div>
           <div class="event-desc" id="upcoming-desc"></div>
           <div id="upcoming-schedules"></div>
+          <div class="schedule-note" id="upcoming-schedule-note"></div>
         </div>
       </div>
     </div>
@@ -322,10 +328,12 @@
         <li>獲得できるバッジを並べない。開催前の一覧は、期間が終われば「取り逃したものの一覧」に変わる</li>
         <li>会話画面への導線を置かない。まだ獲得できるものがない時点で会話を促さない</li>
         <li>日程は表示のためだけに持つ。獲得できる期間の判定には使わない</li>
+        <li>実際の開催は段階の切り替えで決まるため、日程が前後しうる旨の但し書きを添える</li>
         <li>読む人がその時期をどう過ごすかに触れない</li>
       </ul>
       <div class="copy"><b>イベント名</b><span id="copy-name"></span></div>
       <div class="copy"><b>説明</b><span id="copy-upcoming-desc"></span></div>
+      <div class="copy"><b>日程の但し書き</b><span id="copy-schedule-note"></span></div>
       <div class="checks" id="checks-upcoming"></div>
     </div>
   </div>
@@ -418,6 +426,7 @@
     { phase: '年の瀬', period: '12/26 〜 12/31' },
     { phase: '年明け', period: '1/1 〜 1/7' },
   ];
+  const SCHEDULE_NOTE = '留守番の日程は、前後することがあります。';
 
   // 開催中の案内の例。年の瀬の期間に、まだ何も獲得していない場合。
   const ONGOING_BADGES = [
@@ -437,6 +446,8 @@
   $('ongoing-desc').textContent = ONGOING_DESC;
   $('copy-name').textContent = EVENT_NAME;
   $('copy-upcoming-desc').textContent = UPCOMING_DESC;
+  $('upcoming-schedule-note').textContent = SCHEDULE_NOTE;
+  $('copy-schedule-note').textContent = SCHEDULE_NOTE;
   $('copy-ongoing-desc').textContent = ONGOING_DESC;
 
   $('upcoming-schedules').innerHTML = SCHEDULES.map((schedule) => `
