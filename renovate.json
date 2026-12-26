@@ -13,6 +13,8 @@
         "cloud_functions",
         "firebase_ai",
         "firebase_analytics",
+        "firebase_app_check",
+        "firebase_app_installations",
         "firebase_auth",
         "firebase_core",
         "firebase_crashlytics",
