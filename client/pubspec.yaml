@@ -52,7 +52,7 @@ dependencies:
   material_ui: 1.14.0
   mobile_scanner: 7.5.1
   package_info_plus: 10.2.2
-  purchases_flutter: 10.10.1
+  purchases_flutter: 10.19.3
   riverpod: 3.5.0
   riverpod_annotation: 4.0.8
   share_plus: 13.3.1
