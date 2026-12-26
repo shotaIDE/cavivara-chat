@@ -17,26 +17,26 @@ dependencies:
   # ライブラリが Flutter SDK によって固定されているため、バージョンを指定しない
   # https://github.com/dart-lang/sdk/blob/main/docs/Flutter-Pinned-Packages.md
   characters: any
-  cloud_firestore: 6.10.2
-  cloud_functions: 6.5.1
+  cloud_firestore: 7.3.0
+  cloud_functions: 7.2.0
   collection: 1.19.1
   cupertino_icons: 2.0.0
   device_info_plus: 13.3.0
   dio: 5.11.1
   email_validator: 3.0.0
-  firebase_ai: 3.15.0
-  firebase_analytics: 12.6.1
+  firebase_ai: 5.3.0
+  firebase_analytics: 13.2.0
   # firebase_core と同じ firebase_core_platform_interface を要求するバージョンに
   # 揃える必要があるため、firebase_core の更新に合わせて更新する。
   firebase_app_check: 0.4.9
   firebase_app_installations: 0.4.5
-  firebase_auth: 6.7.1
-  firebase_core: 4.15.2
+  firebase_auth: 7.2.0
+  firebase_core: 5.3.0
   # 5.2.5 以上で Crashlytics の dSYM アップロードに失敗していたため、
   # 5.2.4 を維持していた。Flutter 3.50 への更新で、Swift Package Manager の
   # 配置に合わせてアップロードスクリプトの探索先を修正したため、固定を解除する。
-  firebase_crashlytics: 5.4.1
-  firebase_remote_config: 6.7.1
+  firebase_crashlytics: 6.2.0
+  firebase_remote_config: 7.2.0
   flutter:
     sdk: flutter
   flutter_localizations:
