@@ -28,8 +28,8 @@ dependencies:
   firebase_analytics: 12.6.1
   # firebase_core と同じ firebase_core_platform_interface を要求するバージョンに
   # 揃える必要があるため、firebase_core の更新に合わせて更新する。
-  firebase_app_check: 0.4.9
-  firebase_app_installations: 0.4.5
+  firebase_app_check: 0.5.3
+  firebase_app_installations: 0.5.3
   firebase_auth: 6.7.1
   firebase_core: 4.15.2
   # 5.2.5 以上で Crashlytics の dSYM アップロードに失敗していたため、
