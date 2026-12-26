@@ -76,11 +76,17 @@ class AiChatService {
     return FirebaseAI.googleAI().generativeModel(
       model: 'gemini-2.5-flash',
       generationConfig: GenerationConfig(
+        // temperature、topP、topK は Gemini 3.x 以降で無視されるため非推奨と
+        // なったが、本アプリが使う Gemini 2.5 では有効である。回答の傾向を
+        // 変えないため、指定を残す。Gemini 3.x へ移行する際に削除する。
         // ランダム性を制御（0.0-1.0、低い値ほど決定的、高い値ほど創造的）
+        // ignore: deprecated_member_use
         temperature: 0.7,
         // 上位P%の確率質量から選択（nucleus sampling）
+        // ignore: deprecated_member_use
         topP: 0.8,
         // 上位K個の候補から選択（long tail除去）
+        // ignore: deprecated_member_use
         topK: 40,
         // 生成する最大トークン数
         maxOutputTokens: 2048,
