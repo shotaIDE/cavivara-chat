@@ -15,7 +15,7 @@ runs:
       shell: bash
     # マシンにRubyはインストール済みだが、キャッシュとbundlerインストールのため、以下アクションを利用
     - name: Install Ruby, bundler, fastlane and other dependencies
-      uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1.321.0
+      uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
       with:
         ruby-version: ${{ steps.get-ruby-version.outputs.ruby-version }}
         bundler-cache: true
