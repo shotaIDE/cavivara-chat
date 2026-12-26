@@ -11,7 +11,7 @@ environment:
   # https://github.com/invertase/flutterfire_cli/issues/428
   # Dart のバージョンは Flutter SDK に同梱されるものに合わせる。
   # Flutter 3.50.3 には Dart 3.14.3 が同梱されている。
-  sdk: 3.14.3
+  sdk: 3.14.5
 
 dependencies:
   # ライブラリが Flutter SDK によって固定されているため、バージョンを指定しない
