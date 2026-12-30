@@ -103,7 +103,17 @@ class StartResult extends _$StartResult {
       // 残る。認証を始める前に記録しておき、起動時に拾えるようにする。
       await restoreInProgress.markStarted();
 
-      final result = await signIn(authService);
+      final SignInResult result;
+      try {
+        result = await signIn(authService);
+      } on Exception {
+        // 認証が失敗した場合、認証状態は作られていないのが通常である。残って
+        // いないことを確かめたうえで記録を消す。残したままにすると、この後に
+        // 正しく結びつけたアカウントまで、次回起動で未検証として扱われる。
+        await _clearRestoreMarkerIfSignedOut(authService, restoreInProgress);
+
+        rethrow;
+      }
 
       final userId = result.userId;
       if (result.isNewUser || knownNotLinkedUserIds.contains(userId)) {
@@ -115,9 +125,20 @@ class StartResult extends _$StartResult {
         // 削除より先に記録する。削除の途中で終了されても、次に同じアカウントで
         // 試されたときに拒めるようにするためである。削除できた場合はそのIDが
         // 再び現れることはないため、記録が残っていても害はない。
-        await notLinkedUserIds.add(userId);
+        //
+        // 記録に失敗しても後始末は必ず行う。記録できないことを理由に、認証状態を
+        // 残したまま終えてはならない。
+        try {
+          await notLinkedUserIds.add(userId);
+        } on Exception catch (e) {
+          _logger.warning('引き継がれていないユーザーID を記録できませんでした', e);
+        }
 
         await authService.deleteCurrentUser();
+
+        // 認証状態を消せた場合にのみ記録を消す。消せなかった場合は残したままに
+        // して、起動時の確認でサインアウトさせる。
+        await _clearRestoreMarkerIfSignedOut(authService, restoreInProgress);
 
         throw const AccountNotLinkedException();
       }
@@ -125,12 +146,40 @@ class StartResult extends _$StartResult {
       _logger.info('$providerName sign-in successful. User ID = $userId');
 
       await currentAppSession.signIn(userId: userId);
-    } finally {
-      // 後始末まで終えた場合も、失敗した場合も、この時点では認証状態は確定して
-      // いる。起動時の確認は不要になるため記録を消す。
-      await restoreInProgress.clear();
 
+      // 引き継ぎ済みのアカウントであると確かめられたため、記録を消す。
+      await _clearRestoreMarker(restoreInProgress);
+    } finally {
       keepAliveLink.close();
+    }
+  }
+
+  /// 認証状態が残っていない場合にのみ、手続きの記録を消す。
+  ///
+  /// 残っている場合は、検証できていない認証状態であるため記録を残し、起動時の
+  /// 確認に委ねる。
+  Future<void> _clearRestoreMarkerIfSignedOut(
+    AuthService authService,
+    AccountRestoreInProgressRepository restoreInProgress,
+  ) async {
+    if (authService.currentLinkedUserId != null) {
+      return;
+    }
+
+    await _clearRestoreMarker(restoreInProgress);
+  }
+
+  /// 手続きの記録を消す。
+  ///
+  /// 消せなくても、起動時の確認で改めてサインアウトされるだけであるため、失敗は
+  /// 握りつぶす。呼び出し元の結果を、記録の消去の失敗で塗り替えない。
+  Future<void> _clearRestoreMarker(
+    AccountRestoreInProgressRepository restoreInProgress,
+  ) async {
+    try {
+      await restoreInProgress.clear();
+    } on Exception catch (e) {
+      _logger.warning('入り直しの手続きの記録を消せませんでした', e);
     }
   }
 

@@ -58,27 +58,39 @@ Future<AppInitialRoute> appInitialRoute(Ref ref) async {
 ///
 /// 確認に失敗した場合は何もしない。起動そのものを止めないためである。
 Future<void> _signOutUnverifiedAccount(Ref ref) async {
+  // 読み出しと記録の消去を終えるまで、リポジトリが破棄されないよう購読して
+  // 保持する。`read` で取得した Future は、自動破棄の猶予を超えると完了前に
+  // 破棄され、確認そのものが失敗する。
+  ref
+    ..listen(accountRestoreInProgressRepositoryProvider, (_, _) {})
+    ..listen(notLinkedUserIdsRepositoryProvider, (_, _) {});
+
   final authService = ref.read(authServiceProvider);
 
-  final userId = authService.currentLinkedUserId;
-  if (userId == null) {
-    return;
-  }
-
   final bool isInProgress;
-  final Set<String> notLinkedUserIds;
   try {
     isInProgress = await ref.read(
       accountRestoreInProgressRepositoryProvider.future,
-    );
-    notLinkedUserIds = await ref.read(
-      notLinkedUserIdsRepositoryProvider.future,
     );
   } on Exception catch (e) {
     _logger.warning('入り直しの手続きの記録を取得できませんでした', e);
 
     return;
   }
+
+  final userId = authService.currentLinkedUserId;
+  if (userId == null) {
+    // 認証状態が残っていない。前回の手続きは、認証に至らずに終わったか、すでに
+    // 後始末が済んでいる。記録を残したままにすると、この後に正しく結びつけた
+    // アカウントまで、次回起動で未検証として扱ってしまうため、ここで消す。
+    if (isInProgress) {
+      await _clearRestoreMarker(ref);
+    }
+
+    return;
+  }
+
+  final notLinkedUserIds = await _readNotLinkedUserIds(ref);
 
   if (!isInProgress && !notLinkedUserIds.contains(userId)) {
     return;
@@ -92,7 +104,33 @@ Future<void> _signOutUnverifiedAccount(Ref ref) async {
   await authService.signOut();
 
   if (isInProgress) {
+    await _clearRestoreMarker(ref);
+  }
+}
+
+/// 引き継がれていないユーザーID の記録を読み出す。
+///
+/// 取得できなかった場合は空として扱う。手続きが完了していないか否かの判定は
+/// 済んでいるため、確認そのものを諦めない。
+Future<Set<String>> _readNotLinkedUserIds(Ref ref) async {
+  try {
+    return await ref.read(notLinkedUserIdsRepositoryProvider.future);
+  } on Exception catch (e) {
+    _logger.warning('引き継がれていないユーザーID の記録を取得できませんでした', e);
+
+    return const {};
+  }
+}
+
+/// 入り直しの手続きの記録を消す。
+///
+/// 消せなくても起動は続ける。次回の起動で改めて確認されるだけであるため、
+/// 失敗で起動を止めない。
+Future<void> _clearRestoreMarker(Ref ref) async {
+  try {
     await ref.read(accountRestoreInProgressRepositoryProvider.notifier).clear();
+  } on Exception catch (e) {
+    _logger.warning('入り直しの手続きの記録を消せませんでした', e);
   }
 }
 
