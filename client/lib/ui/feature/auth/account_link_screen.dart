@@ -158,11 +158,15 @@ class _AccountLinkScreenState extends ConsumerState<AccountLinkScreen> {
       return;
     }
 
+    // 画面を閉じた後も知らせを出せるよう、閉じる前に取得しておく。閉じた後では
+    // この画面の `context` から辿れなくなる。
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+
     // 引き継いだ後のこの画面は、できることがない状態で残るため閉じる。設定画面の
     // ユーザー情報の表示は、結びつけたアカウントのものに自動で切り替わる。
     Navigator.of(context).pop();
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    scaffoldMessenger.showSnackBar(
       const SnackBar(
         content: Text('カヴィヴァラさんが名簿に控えてくれました。'),
       ),

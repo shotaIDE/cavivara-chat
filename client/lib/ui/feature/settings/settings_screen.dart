@@ -42,16 +42,46 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  /// この表示中、アカウント引き継ぎの案内に NEW の印を出すか否か。
+  ///
+  /// 画面を開いた時点の未読状態を保持し、表示中は変えない。開いた直後に既読として
+  /// 記録するため、プロバイダーをそのまま監視すると、NEW が一瞬だけ出て消える。
+  /// それでは印をたどって来たユーザーが、どの項目が新しいのかを見られない。
+  bool _showAccountLinkGuideMark = false;
+
   @override
   void initState() {
     super.initState();
 
-    // ユーザー情報はこの画面の先頭に表示されるため、画面を開いた時点で案内は
-    // 読まれたものとして扱う。記録できなかった場合はメニューに印が残るだけで、
-    // 次に開いたときに改めて記録を試みる。
-    unawaited(
-      ref.read(accountLinkGuideSeenMarkerProvider.notifier).markAsSeen(),
-    );
+    unawaited(_markAccountLinkGuideAsSeen());
+  }
+
+  /// 開いた時点の未読状態を取り込み、案内を見たものとして記録する。
+  ///
+  /// ユーザー情報はこの画面の先頭に表示されるため、画面を開いた時点で案内は
+  /// 読まれたものとして扱う。
+  Future<void> _markAccountLinkGuideAsSeen() async {
+    // 記録より先に未読状態を読む。記録した後では、必ず既読になっている。
+    final bool hasUnread;
+    try {
+      hasUnread = await ref.read(hasUnreadAccountLinkGuideProvider.future);
+    } on Exception {
+      // 取得に失敗した場合は印を出さない。設定画面の他の項目は表示できるため、
+      // 画面ごと失敗させない。
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _showAccountLinkGuideMark = hasUnread;
+    });
+
+    // 記録できなかった場合はメニューに印が残るだけで、次に開いたときに改めて
+    // 記録を試みる。失敗はプレゼンター側で握りつぶす。
+    await ref.read(accountLinkGuideSeenMarkerProvider.notifier).markAsSeen();
   }
 
   @override
@@ -61,8 +91,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // 取得に失敗した場合や機能が有効化されていない場合は false となり、引き継ぎの
     // 導線を出さない。
     final canLinkAccount = ref.watch(canLinkAccountProvider).value ?? false;
-    final hasUnreadAccountLinkGuide =
-        ref.watch(hasUnreadAccountLinkGuideProvider).value ?? false;
 
     // Production-Release Suite では Remote Config でデバッグ機能の表示可否を制御する。
     // それ以外の Suite では常に表示する。
@@ -85,7 +113,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 context,
                 userProfile,
                 canLinkAccount: canLinkAccount,
-                hasUnreadAccountLinkGuide: hasUnreadAccountLinkGuide,
+                hasUnreadAccountLinkGuide: _showAccountLinkGuideMark,
               ),
               const _SupporterTitleDisplayTile(),
               const Divider(),

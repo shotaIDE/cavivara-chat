@@ -25,15 +25,23 @@ void main() {
     required bool enableAccountLinkGuide,
     UserProfile profile = anonymousProfile,
   }) {
+    // 連鎖する非同期プロバイダーを、テストの間は購読したまま保つ。
+    //
+    // `container.read(プロバイダー.future)` は `read` を抜けた時点で購読を閉じる。
+    // そのため、ストリームである `currentUserProfileProvider` が最初の値を出す前に
+    // 連鎖ごと破棄され、`ProviderDisposedException` になる。
     return ProviderContainer(
-      overrides: [
-        enableAccountLinkProvider.overrideWith((_) => enableAccountLink),
-        enableAccountLinkGuideProvider.overrideWith(
-          (_) => enableAccountLinkGuide,
-        ),
-        currentUserProfileProvider.overrideWith((_) => Stream.value(profile)),
-      ],
-    );
+        overrides: [
+          enableAccountLinkProvider.overrideWith((_) => enableAccountLink),
+          enableAccountLinkGuideProvider.overrideWith(
+            (_) => enableAccountLinkGuide,
+          ),
+          currentUserProfileProvider.overrideWith((_) => Stream.value(profile)),
+        ],
+      )
+      ..listen(canLinkAccountProvider, (_, _) {})
+      ..listen(isAccountLinkGuideVisibleProvider, (_, _) {})
+      ..listen(hasUnreadAccountLinkGuideProvider, (_, _) {});
   }
 
   setUp(() {

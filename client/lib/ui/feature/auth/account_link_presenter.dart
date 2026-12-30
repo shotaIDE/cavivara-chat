@@ -90,10 +90,15 @@ Future<bool> hasUnreadAccountLinkGuide(Ref ref) async {
 class AccountLinkGuideSeenMarker extends _$AccountLinkGuideSeenMarker {
   @override
   void build() {
-    // 記録の途中 (await 後) にリポジトリが破棄されないよう、購読してこの
-    // プロバイダーの生存期間中は保持する。`watch` では記録した瞬間に自身が
-    // 再構築され、保持が解けてしまう。
-    ref.listen(seenAccountLinkGuideRepositoryProvider, (_, _) {});
+    // 記録の途中 (await 後) に、参照先が破棄されないよう購読してこのプロバイダーの
+    // 生存期間中は保持する。`watch` では記録した瞬間に自身が再構築され、保持が
+    // 解けてしまう。
+    //
+    // 表示可否も保持する。await 中に破棄されると、取得済みの Future が
+    // `Exception` ではない形で失敗し、下の捕捉をすり抜ける。
+    ref
+      ..listen(seenAccountLinkGuideRepositoryProvider, (_, _) {})
+      ..listen(isAccountLinkGuideVisibleProvider, (_, _) {});
   }
 
   /// 案内を見たものとして記録する。
