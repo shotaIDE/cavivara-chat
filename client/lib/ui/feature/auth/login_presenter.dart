@@ -53,7 +53,12 @@ class StartResult extends _$StartResult {
     }
   }
 
-  /// 外部アカウントでサインインし、アプリのセッションを開始する。
+  /// 引き継いだアカウントでサインインし、アプリのセッションを開始する。
+  ///
+  /// 引き継ぎに使われていないアカウントが選ばれた場合、Firebase はそのアカウントで
+  /// 新しいユーザーを作る。この導線は入り直しのためのものであり、そのまま進ませると
+  /// 元のアカウントに戻れたと誤解させる。作られたユーザーを後始末し、失敗として
+  /// ログイン画面に留める。
   ///
   /// 提供元の画面を開いている間、このプロバイダーは呼び出し元から監視されない
   /// ため自動破棄されうる。破棄されると `ref` が無効になり、サインインに成功した
@@ -74,11 +79,18 @@ class StartResult extends _$StartResult {
       final result = await signIn(authService);
 
       final userId = result.userId;
-      final isNewUser = result.isNewUser;
-      _logger.info(
-        '$providerName sign-in successful. '
-        'User ID = $userId, new user = $isNewUser',
-      );
+      if (result.isNewUser) {
+        _logger.warning(
+          '$providerName sign-in created a new user. '
+          'The account is not linked to any existing user.',
+        );
+
+        await authService.deleteCurrentUser();
+
+        throw const AccountNotLinkedException();
+      }
+
+      _logger.info('$providerName sign-in successful. User ID = $userId');
 
       await currentAppSession.signIn(userId: userId);
     } finally {

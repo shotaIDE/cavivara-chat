@@ -63,3 +63,12 @@ sealed class LinkWithAppleException
 class SignInAnonymouslyException implements Exception {
   const SignInAnonymouslyException();
 }
+
+/// 引き継いだアカウントで入り直そうとしたが、そのアカウントが引き継ぎに使われて
+/// いなかった場合の例外。
+///
+/// この場合 Firebase は新しいユーザーを作る。そのまま進ませると、元のアカウントに
+/// 戻れたと誤解させるため、失敗として扱う。
+class AccountNotLinkedException implements Exception {
+  const AccountNotLinkedException();
+}

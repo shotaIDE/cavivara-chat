@@ -202,6 +202,36 @@ class AuthService {
     await firebase_auth.FirebaseAuth.instance.signOut();
   }
 
+  /// 現在のユーザーを削除する。
+  ///
+  /// 引き継ぎに使われていないアカウントで入り直そうとしたときに、その拍子に作られた
+  /// ユーザーを後始末するために使う。作成直後の呼び出しであるため、再認証は不要で
+  /// ある。
+  ///
+  /// 削除できなかった場合でも、そのユーザーのまま利用を続けさせないようサインアウト
+  /// する。削除できずに残ったユーザーは、何も持たない空のアカウントであり、放置しても
+  /// 既存のユーザーには影響しない。
+  Future<void> deleteCurrentUser() async {
+    final user = firebase_auth.FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return;
+    }
+
+    try {
+      await user.delete();
+
+      _logger.info('Deleted the newly created user.');
+
+      return;
+    } on firebase_auth.FirebaseAuthException catch (e, stack) {
+      _logger.warning('Failed to delete the newly created user.', e);
+
+      unawaited(_errorReportService.recordError(e, stack));
+    }
+
+    await firebase_auth.FirebaseAuth.instance.signOut();
+  }
+
   Future<firebase_auth.AuthCredential> _loginGoogle() async {
     final GoogleSignInAccount account;
     try {

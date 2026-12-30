@@ -6,3 +6,6 @@ analyzer:
     - "**/*.freezed.dart"
     - "**/*.g.dart"
     - "lib/firebase_options*.dart"
+    - build/**
+    - android/**
+    - ios/**

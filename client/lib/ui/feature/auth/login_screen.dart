@@ -258,6 +258,10 @@ class _SignInWithAccountSection extends ConsumerWidget {
 
   /// 中断した場合は null を返し、何も表示しないことを表す。
   static String? _googleExceptionMessage(Exception exception) {
+    if (exception is AccountNotLinkedException) {
+      return _notLinkedMessage;
+    }
+
     if (exception is! SignInWithGoogleException) {
       return _uncategorizedMessage;
     }
@@ -270,6 +274,10 @@ class _SignInWithAccountSection extends ConsumerWidget {
 
   /// 中断した場合は null を返し、何も表示しないことを表す。
   static String? _appleExceptionMessage(Exception exception) {
+    if (exception is AccountNotLinkedException) {
+      return _notLinkedMessage;
+    }
+
     if (exception is! SignInWithAppleException) {
       return _uncategorizedMessage;
     }
@@ -282,6 +290,9 @@ class _SignInWithAccountSection extends ConsumerWidget {
 
   static const _uncategorizedMessage =
       'カヴィヴァラさんが名簿を見つけられなかったようです。少し間をおいて、もう一度お試しください。';
+
+  static const _notLinkedMessage =
+      'そのアカウントは名簿に見当たりませんでした。引き継ぎのときに使ったアカウントをお確かめください。';
 }
 
 /// 「はじめる」をタップして利用を開始すると、利用規約とプライバシーポリシーに

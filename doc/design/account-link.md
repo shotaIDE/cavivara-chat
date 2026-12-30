@@ -96,6 +96,18 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 
 区画ごとに状態を持つと、提供元の画面から戻った後の通信待ちの間に匿名サインインが並行して走りうる。後から完了したほうが Firebase のユーザーを上書きするため、引き継いだアカウントではなくゲストとしてホームへ進んでしまう。
 
+### 入り直しで新しいユーザーが作られた場合
+
+`signInWithGoogle` / `signInWithApple` は、引き継ぎに使われていないアカウントが選ばれると新しいユーザーを作って成功を返す。入り直しの導線ではこれを失敗として扱い、`SignInResult.isNewUser` を見て `AccountNotLinkedException` を投げる。
+
+作られたユーザーは `AuthService.deleteCurrentUser` で削除する。作成直後であるため再認証は不要である。削除できなかった場合はサインアウトのみ行う。残るのは何も持たない空のアカウントであり、既存のユーザーには影響しない。
+
+### iOS の URL スキーム
+
+Google のサインインは、認証後にアプリへ戻るためのコールバック用 URL スキームを必要とする。`Info.plist` の `CFBundleURLTypes` に、Flavor ごとの `*.xcconfig` が定義済みの `GOOGLE_SERVICE_REVERSED_CLIENT_ID` を参照して登録する。
+
+**未確認の前提**: 各 Flavor の `GoogleService-Info.plist` には `CLIENT_ID` と `REVERSED_CLIENT_ID` が含まれていない。iOS の Google サインイン SDK はクライアント ID をこのファイルから読むため、実機での確認時にこの点も併せて確かめる必要がある。
+
 ### 失敗時の文言
 
 `AuthService` が投げる例外型をそのまま画面まで伝播させ、画面側で `switch` して文言を組み立てる。事象ごとに異なる文言を出すため、どの事象であったかを画面が判別できるようにしている。
@@ -112,6 +124,9 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 
 ### 変更
 
+- `client/ios/Runner/Info.plist`: Google のサインインのコールバック用 URL スキーム
+- `client/lib/data/model/sign_in_result.dart`: `AccountNotLinkedException` の追加
+- `client/lib/data/service/auth_service.dart`: `deleteCurrentUser` の追加
 - `client/lib/data/model/remote_config_snapshot.dart`: パラメーターキーの追加
 - `client/lib/data/model/preference_key.dart`: 既読キーの追加
 - `client/lib/data/service/remote_config_service.dart`: アクセサーの追加と、起動時に取得するよう変更
