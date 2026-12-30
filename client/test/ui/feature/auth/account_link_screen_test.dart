@@ -30,6 +30,17 @@ void main() {
       );
     });
 
+    testWidgets('結びつけを始めていなければ閉じられること', (tester) async {
+      await tester.pumpWidget(createApp());
+      await tester.pump();
+
+      final popScope = tester.widget<PopScope<Object?>>(
+        find.byType(PopScope<Object?>),
+      );
+
+      expect(popScope.canPop, isTrue);
+    });
+
     testWidgets('最初の表示でボタンが押せる状態であること', (tester) async {
       await tester.pumpWidget(createApp());
       await tester.pump();

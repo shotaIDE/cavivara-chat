@@ -85,19 +85,39 @@ class _AccountLinkScreenState extends ConsumerState<AccountLinkScreen> {
 
     final safeAreaPadding = MediaQuery.paddingOf(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('アカウントの引き継ぎ')),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24 + safeAreaPadding.left,
-            24,
-            24 + safeAreaPadding.right,
-            24 + safeAreaPadding.bottom,
+    // 結びつけの最中はこの画面を閉じさせない。閉じると実行中かどうかの状態が
+    // 失われ、開き直すことで二重に実行できてしまう。閉じている間に終わった場合は、
+    // 成功の知らせも出せない。
+    return PopScope(
+      canPop: !_isLinking,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('アカウントの引き継ぎ')),
+        body: SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              24 + safeAreaPadding.left,
+              24,
+              24 + safeAreaPadding.right,
+              24 + safeAreaPadding.bottom,
+            ),
+            child: body,
           ),
-          child: body,
         ),
       ),
+    );
+  }
+
+  /// 閉じる操作が止められた場合に、待ってほしいことを伝える。
+  ///
+  /// 止められたことが分からないと、操作を受け付けない画面に見えてしまう。
+  void _onPopInvoked(bool didPop, Object? result) {
+    if (didPop || !mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('カヴィヴァラさんが名簿に書き写しています。終わるまでお待ちください。')),
     );
   }
 
