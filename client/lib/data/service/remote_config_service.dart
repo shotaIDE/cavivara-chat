@@ -29,18 +29,22 @@ class UpdatedRemoteConfigKeys extends _$UpdatedRemoteConfigKeys {
   /// いなければ意味がない設定があるため、まず取得を試みる。
   ///
   /// 取得は [_fetchTimeout] で打ち切る。起動時に待つ処理であり、通信が遅い場合に
-  /// 起動そのものを止めてしまわないようにするためである。取得できなかった場合は、
-  /// 従来どおりフェッチ済みの値の有効化だけを行う。
+  /// 起動そのものを止めてしまわないようにするためである。
+  ///
+  /// 取得と有効化を分けているのは、`timeout` が元の処理を取り消さないためである。
+  /// `fetchAndActivate` を打ち切ると、起動を続けた後に取得が完了して値が有効化
+  /// されうる。起動時に読んだ設定は古い値のまま、後から読む設定だけが新しい値に
+  /// なり、1 つのセッションの中で食い違う。
+  ///
+  /// `fetch` は取得のみを行い、値を有効化しない。打ち切った後に完了しても、その値が
+  /// 効くのは次回の起動からであり、セッションの途中で入れ替わることはない。
+  /// 有効化は取得の成否によらず、この 1 か所で一度だけ行う。
   Future<void> ensureActivateFetchedRemoteConfigs() async {
     try {
-      await FirebaseRemoteConfig.instance.fetchAndActivate().timeout(
-        _fetchTimeout,
-      );
-
-      return;
+      await FirebaseRemoteConfig.instance.fetch().timeout(_fetchTimeout);
     } on Exception catch (e) {
       // 取得できなくてもアプリは続行できる。すでに取得済みの値があればそれを
-      // 使えるよう、有効化は改めて試みる。
+      // 使えるよう、有効化は続けて行う。
       _logger.warning('Remote Config を取得できませんでした', e);
     }
 

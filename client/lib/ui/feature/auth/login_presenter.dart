@@ -12,6 +12,14 @@ class StartResult extends _$StartResult {
 
   @override
   Future<void> build() async {
+    // 認証を待つ間にセッションのプロバイダーが破棄されないよう、購読してこの
+    // プロバイダーの生存期間中は保持する。`keepAlive()` が保持するのは自分自身
+    // だけであり、`read` で取得した相手は別に保持しなければならない。
+    //
+    // 破棄されると、認証に成功した後の `signIn` が破棄済みの notifier への
+    // 書き込みになり、ホーム画面へ進めない。
+    ref.listen(currentAppSessionProvider, (_, _) {});
+
     return;
   }
 

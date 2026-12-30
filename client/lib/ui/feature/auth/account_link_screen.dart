@@ -127,6 +127,12 @@ class _AccountLinkScreenState extends ConsumerState<AccountLinkScreen> {
     Future<void> Function() link, {
     required String? Function(Exception) toMessage,
   }) async {
+    // ボタンを押せなくするのは次の再描画からであるため、それより前に連続して
+    // 押されると二重に実行されうる。入口でも実行中かを確かめる。
+    if (_isLinking) {
+      return;
+    }
+
     setState(() {
       _isLinking = true;
     });
