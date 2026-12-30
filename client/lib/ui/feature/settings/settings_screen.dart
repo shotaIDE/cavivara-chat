@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -11,6 +13,8 @@ import 'package:house_worker/data/service/remote_config_service.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
 import 'package:house_worker/ui/component/supporter_title_image.dart';
+import 'package:house_worker/ui/feature/auth/account_link_presenter.dart';
+import 'package:house_worker/ui/feature/auth/account_link_screen.dart';
 import 'package:house_worker/ui/feature/settings/debug_screen.dart';
 import 'package:house_worker/ui/feature/settings/section_header.dart';
 import 'package:house_worker/ui/feature/settings/submit_feedback_screen.dart';
@@ -39,8 +43,26 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
+  void initState() {
+    super.initState();
+
+    // ユーザー情報はこの画面の先頭に表示されるため、画面を開いた時点で案内は
+    // 読まれたものとして扱う。記録できなかった場合はメニューに印が残るだけで、
+    // 次に開いたときに改めて記録を試みる。
+    unawaited(
+      ref.read(accountLinkGuideSeenMarkerProvider.notifier).markAsSeen(),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final userProfileAsync = ref.watch(currentUserProfileProvider);
+
+    // 取得に失敗した場合や機能が有効化されていない場合は false となり、引き継ぎの
+    // 導線を出さない。
+    final canLinkAccount = ref.watch(canLinkAccountProvider).value ?? false;
+    final hasUnreadAccountLinkGuide =
+        ref.watch(hasUnreadAccountLinkGuideProvider).value ?? false;
 
     // Production-Release Suite では Remote Config でデバッグ機能の表示可否を制御する。
     // それ以外の Suite では常に表示する。
@@ -59,7 +81,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           return ListView(
             children: [
               const SectionHeader(title: 'ユーザー情報'),
-              _buildUserInfoTile(context, userProfile, ref),
+              _buildUserInfoTile(
+                context,
+                userProfile,
+                canLinkAccount: canLinkAccount,
+                hasUnreadAccountLinkGuide: hasUnreadAccountLinkGuide,
+              ),
               const _SupporterTitleDisplayTile(),
               const Divider(),
               const SectionHeader(title: 'アプリについて'),
@@ -86,11 +113,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _buildUserInfoTile(
     BuildContext context,
-    UserProfile userProfile,
-    WidgetRef ref,
-  ) {
+    UserProfile userProfile, {
+    required bool canLinkAccount,
+    required bool hasUnreadAccountLinkGuide,
+  }) {
     final String titleText;
     final Widget? subtitle;
+    final Widget? trailing;
     final VoidCallback? onTap;
     Widget leading;
 
@@ -108,6 +137,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             : const Icon(Icons.person);
         titleText = displayName ?? '名前未設定';
         subtitle = email != null ? Text(email) : null;
+        trailing = null;
         onTap = null;
 
       case UserProfileWithAppleAccount(
@@ -117,12 +147,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         leading = const FaIcon(FontAwesomeIcons.apple);
         titleText = displayName ?? '名前未設定';
         subtitle = email != null ? Text(email) : null;
+        trailing = null;
         onTap = null;
 
       case UserProfileAnonymous():
         leading = const Icon(Icons.person);
         titleText = 'ゲストユーザー';
+
+        // 引き継げる場合は、タップすると何ができるのかをその場で分かるようにし、
+        // 引き継ぎ画面へ進む導線にする。機能が有効化されていない場合は、これまで
+        // どおりゲストユーザーの説明だけを表示する。
+        if (canLinkAccount) {
+          subtitle = const Text('アプリを入れ直しても、同じアカウントで入れます');
+          trailing = hasUnreadAccountLinkGuide
+              ? const _NewGuideTrailing()
+              : const _MoveScreenTrailingIcon();
+          onTap = () {
+            HapticFeedbackHelper.lightImpact();
+            Navigator.of(context).push(AccountLinkScreen.route());
+          };
+
+          break;
+        }
+
         subtitle = null;
+        trailing = null;
         onTap = () {
           HapticFeedbackHelper.lightImpact();
           _showAnonymousUserInfoDialog(context);
@@ -133,6 +182,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       leading: leading,
       title: Text(titleText),
       subtitle: subtitle,
+      trailing: trailing,
       onTap: onTap,
     );
   }
@@ -299,6 +349,47 @@ class _OpenTrailingIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Icon(Icons.open_in_browser);
+  }
+}
+
+/// まだ見ていない案内があることを示す印と、画面遷移を示す矢印を並べた表示。
+///
+/// ホーム画面のメニューの印をたどって来たユーザーが、どの項目が新しいのかを
+/// その場で見分けられるようにする。印は一度この画面を開くと消える。
+class _NewGuideTrailing extends StatelessWidget {
+  const _NewGuideTrailing();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    // 印の色は、ホーム画面のメニューの印と同じ系統の色に合わせる。既定のエラー色の
+    // ままだと、不具合や警告を知らせているように見えてしまう。
+    final newLabel = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'NEW',
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onTertiaryContainer,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        newLabel,
+        const Padding(
+          padding: EdgeInsets.only(left: 8),
+          child: _MoveScreenTrailingIcon(),
+        ),
+      ],
+    );
   }
 }
 

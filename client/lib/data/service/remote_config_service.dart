@@ -162,6 +162,58 @@ YearEndEventStage? yearEndEventStage2026To2027(Ref ref) {
   return stage;
 }
 
+/// アカウントの引き継ぎ機能を有効にするか否か
+///
+/// デフォルト値は false。`getBool` は未設定時に false を返すため、Remote Config に
+/// 値が設定されていない場合は機能を提供しない。Firebase Installation ID を条件に
+/// して、先に試してもらうユーザーにだけ true を配信する。
+///
+/// 案内の表示可否 ([enableAccountLinkGuide]) とは別のパラメーターにしている。
+/// 機能だけを先に配信して動作を確かめ、問題がないと分かってから案内を出す、
+/// という順序を踏めるようにするためである。1 つのパラメーターにまとめると、
+/// 案内を出さずに機能だけ試すことができない。
+///
+/// Firebase が初期化されていない場合（初期化に失敗した場合や、単体テストの実行時）は
+/// `FirebaseRemoteConfig.instance` が例外を投げる。設定画面の表示経路から参照される
+/// ため、例外を送出すると設定画面自体が開けなくなる。Firebase の初期化に失敗しても
+/// アプリを続行する方針に合わせ、機能を提供しない側にフォールバックする。
+@riverpod
+bool enableAccountLink(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableAccountLink.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config からアカウント引き継ぎ機能の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
+/// アカウントの引き継ぎ機能の案内を表示するか否か
+///
+/// デフォルト値は false。`getBool` は未設定時に false を返すため、Remote Config に
+/// 値が設定されていない場合は案内を表示しない。
+///
+/// このパラメーターだけを true にしても案内は出ない。案内から辿り着く先が
+/// [enableAccountLink] で閉じていると、案内を開いても何もできないためである。
+/// 両方が true の場合にのみ案内を表示する判断は、UI 層のプロバイダーで行う。
+///
+/// Firebase が初期化されていない場合は [enableAccountLink] と同じ理由で、案内を
+/// 表示しない側にフォールバックする。
+@riverpod
+bool enableAccountLinkGuide(Ref ref) {
+  try {
+    return FirebaseRemoteConfig.instance.getBool(
+      RemoteConfigParameterKey.enableAccountLinkGuide.name,
+    );
+  } on Exception catch (e) {
+    _logger.warning('Remote Config からアカウント引き継ぎ機能の案内の設定を取得できませんでした', e);
+
+    return false;
+  }
+}
+
 /// Remote Config の現在の状態
 ///
 /// デバッグ画面で、アプリが実際に参照している値とその取得元を確認するために使う。
