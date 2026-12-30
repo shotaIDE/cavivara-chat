@@ -1,4 +1,5 @@
 import 'package:house_worker/data/model/sign_in_result.dart';
+import 'package:house_worker/data/repository/account_restore_in_progress_repository.dart';
 import 'package:house_worker/data/repository/not_linked_user_ids_repository.dart';
 import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/ui/root_presenter.dart';
@@ -21,7 +22,8 @@ class StartResult extends _$StartResult {
     // 書き込みになり、ホーム画面へ進めない。
     ref
       ..listen(currentAppSessionProvider, (_, _) {})
-      ..listen(notLinkedUserIdsRepositoryProvider, (_, _) {});
+      ..listen(notLinkedUserIdsRepositoryProvider, (_, _) {})
+      ..listen(accountRestoreInProgressRepositoryProvider, (_, _) {});
 
     return;
   }
@@ -83,6 +85,9 @@ class StartResult extends _$StartResult {
     final notLinkedUserIds = ref.read(
       notLinkedUserIdsRepositoryProvider.notifier,
     );
+    final restoreInProgress = ref.read(
+      accountRestoreInProgressRepositoryProvider.notifier,
+    );
 
     state = const AsyncValue.loading();
 
@@ -93,6 +98,11 @@ class StartResult extends _$StartResult {
         notLinkedUserIdsFuture,
       );
 
+      // 認証に成功した時点で、Firebase は認証状態を端末に書き込む。そこから
+      // 後始末を終えるまでの間に終了されると、検証できていない認証状態だけが
+      // 残る。認証を始める前に記録しておき、起動時に拾えるようにする。
+      await restoreInProgress.markStarted();
+
       final result = await signIn(authService);
 
       final userId = result.userId;
@@ -102,12 +112,12 @@ class StartResult extends _$StartResult {
           'any existing user. new user = ${result.isNewUser}',
         );
 
-        final isDeleted = await authService.deleteCurrentUser();
-        if (!isDeleted) {
-          // 削除できなかったユーザーは空のまま残る。次に同じアカウントで試された
-          // ときに新規ではなくなるため、ここで記録しておく。
-          await notLinkedUserIds.add(userId);
-        }
+        // 削除より先に記録する。削除の途中で終了されても、次に同じアカウントで
+        // 試されたときに拒めるようにするためである。削除できた場合はそのIDが
+        // 再び現れることはないため、記録が残っていても害はない。
+        await notLinkedUserIds.add(userId);
+
+        await authService.deleteCurrentUser();
 
         throw const AccountNotLinkedException();
       }
@@ -116,6 +126,10 @@ class StartResult extends _$StartResult {
 
       await currentAppSession.signIn(userId: userId);
     } finally {
+      // 後始末まで終えた場合も、失敗した場合も、この時点では認証状態は確定して
+      // いる。起動時の確認は不要になるため記録を消す。
+      await restoreInProgress.clear();
+
       keepAliveLink.close();
     }
   }

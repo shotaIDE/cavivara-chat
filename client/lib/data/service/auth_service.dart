@@ -201,6 +201,20 @@ class AuthService {
     return user.uid;
   }
 
+  /// いま利用しているアカウントのユーザーID。
+  ///
+  /// サインインしていない場合と、ゲストユーザーの場合は null を返す。起動時に
+  /// 「引き継ぎで入ったアカウントか」を確かめる用途のため、ゲストユーザーは
+  /// 対象外としている。
+  String? get currentLinkedUserId {
+    final user = firebase_auth.FirebaseAuth.instance.currentUser;
+    if (user == null || user.isAnonymous) {
+      return null;
+    }
+
+    return user.uid;
+  }
+
   Future<void> signOut() async {
     await firebase_auth.FirebaseAuth.instance.signOut();
   }

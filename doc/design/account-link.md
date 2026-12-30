@@ -108,6 +108,19 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 
 **残る限界**: この記録は端末内にあるため、アプリを入れ直すと失われる。削除に失敗した状態でさらに入れ直し、同じアカウントで試した場合は、引き継げたものとして扱われる。これを完全に塞ぐには、引き継ぎが完了したことをサーバー側に記録する必要がある。VPや称号のサーバー側への保存と同じ土台であり、本件の対象外とした。
 
+### 起動をまたぐ検証
+
+認証に成功した時点で、Firebase は認証状態を端末に書き込む。そこから後始末を終えるまでの間にアプリが終了すると、検証できていない認証状態だけが残る。起動時の判定 (`appInitialRoute`) はユーザーの存在しか見ないため、そのままでは引き継いでいないアカウントでホーム画面へ進んでしまう。入れ直さなくても判定を迂回できる経路である。
+
+次の 2 つで塞ぐ。
+
+1. 認証を始める前に `AccountRestoreInProgressRepository` へ記録し、後始末まで終えたら消す
+2. 起動時に、ゲストユーザーでないアカウントについて、引き継ぎに使われていないと分かっているか、前回の手続きが完了していない場合はサインアウトする
+
+ユーザーID の記録は削除より先に行う。削除の途中で終了されても、次に同じアカウントで試されたときに拒めるようにするためである。削除できた場合はそのIDが再び現れないため、記録が残っていても害はない。
+
+前回の手続きが完了していない場合は、結果が分からないため安全側に倒してサインアウトする。正しく引き継げていたアカウントであれば、もう一度入り直せば通る。
+
 ### iOS の URL スキーム
 
 Google のサインインは、認証後にアプリへ戻るためのコールバック用 URL スキームを必要とする。`Info.plist` の `CFBundleURLTypes` に、Flavor ごとの `*.xcconfig` が定義済みの `GOOGLE_SERVICE_REVERSED_CLIENT_ID` を参照して登録する。
@@ -132,6 +145,7 @@ Google のサインインは、認証後にアプリへ戻るためのコール�
 
 ### 追加
 
+- `client/lib/data/repository/account_restore_in_progress_repository.dart`
 - `client/lib/data/repository/not_linked_user_ids_repository.dart`
 - `client/lib/data/repository/seen_account_link_guide_repository.dart`
 - `client/lib/ui/feature/auth/account_link_presenter.dart`
@@ -147,6 +161,7 @@ Google のサインインは、認証後にアプリへ戻るためのコール�
 - `client/lib/data/service/remote_config_service.dart`: アクセサーの追加と、起動時に取得するよう変更
 - `client/lib/ui/feature/auth/login_screen.dart`: 入り直しの導線と、開始操作の共通の実行中状態
 - `client/lib/ui/feature/auth/login_presenter.dart`: await をまたぐ `ref` の参照を解消
+- `client/lib/ui/root_presenter.dart`: 起動時に検証できていない認証状態をサインアウト
 - `client/lib/ui/feature/settings/settings_screen.dart`: 引き継ぎへの導線と NEW の印
 - `client/lib/ui/component/app_drawer.dart`: 「設定」への印
 - `client/lib/ui/component/app_drawer_menu_button.dart`: 未読判定に案内を合流
