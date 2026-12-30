@@ -88,7 +88,9 @@ class _AccountLinkScreenState extends ConsumerState<AccountLinkScreen> {
     // 結びつけの最中はこの画面を閉じさせない。閉じると実行中かどうかの状態が
     // 失われ、開き直すことで二重に実行できてしまう。閉じている間に終わった場合は、
     // 成功の知らせも出せない。
-    return PopScope(
+    // 型引数を明示する。推論に委ねるとコールバックの引数から決まり、どの型として
+    // 構築されるかがソースから読み取れない。
+    return PopScope<Object?>(
       canPop: !_isLinking,
       onPopInvokedWithResult: _onPopInvoked,
       child: Scaffold(

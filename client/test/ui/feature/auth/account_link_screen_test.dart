@@ -34,8 +34,12 @@ void main() {
       await tester.pumpWidget(createApp());
       await tester.pump();
 
+      // ルートが挿入する `PopScope` と取り違えないよう、この画面の中から探す。
       final popScope = tester.widget<PopScope<Object?>>(
-        find.byType(PopScope<Object?>),
+        find.descendant(
+          of: find.byType(AccountLinkScreen),
+          matching: find.byType(PopScope<Object?>),
+        ),
       );
 
       expect(popScope.canPop, isTrue);
