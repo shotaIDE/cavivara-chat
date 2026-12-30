@@ -18,10 +18,38 @@ class UpdatedRemoteConfigKeys extends _$UpdatedRemoteConfigKeys {
     );
   }
 
+  /// 公開済みの Remote Config を、できる限り今のセッションから有効にする。
+  ///
+  /// このアプリは値の取得をリアルタイム更新に任せ、次回起動で反映する方式を
+  /// 採っている。しかしその方式では、アプリを入れ直した直後の初回セッションに
+  /// フェッチ済みの値が 1 つも存在せず、サーバーで公開済みでも組み込みの既定値の
+  /// ままになる。
+  ///
+  /// アカウントの引き継ぎのように、アプリを入れ直した直後のセッションで効いて
+  /// いなければ意味がない設定があるため、まず取得を試みる。
+  ///
+  /// 取得は [_fetchTimeout] で打ち切る。起動時に待つ処理であり、通信が遅い場合に
+  /// 起動そのものを止めてしまわないようにするためである。取得できなかった場合は、
+  /// 従来どおりフェッチ済みの値の有効化だけを行う。
   Future<void> ensureActivateFetchedRemoteConfigs() async {
+    try {
+      await FirebaseRemoteConfig.instance.fetchAndActivate().timeout(
+        _fetchTimeout,
+      );
+
+      return;
+    } on Exception catch (e) {
+      // 取得できなくてもアプリは続行できる。すでに取得済みの値があればそれを
+      // 使えるよう、有効化は改めて試みる。
+      _logger.warning('Remote Config を取得できませんでした', e);
+    }
+
     await FirebaseRemoteConfig.instance.activate();
   }
 }
+
+/// 起動時の Remote Config の取得を打ち切るまでの時間
+const _fetchTimeout = Duration(seconds: 3);
 
 @riverpod
 int? minimumBuildNumber(Ref ref) {

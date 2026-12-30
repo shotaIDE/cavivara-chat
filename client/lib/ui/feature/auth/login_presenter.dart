@@ -1,3 +1,4 @@
+import 'package:house_worker/data/model/sign_in_result.dart';
 import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/ui/root_presenter.dart';
 import 'package:logging/logging.dart';
@@ -15,39 +16,65 @@ class StartResult extends _$StartResult {
   }
 
   Future<void> startWithGoogle() async {
-    state = const AsyncValue.loading();
-
-    final authService = ref.read(authServiceProvider);
-    final result = await authService.signInWithGoogle();
-
-    final userId = result.userId;
-    final isNewUser = result.isNewUser;
-    _logger.info(
-      'Google sign-in successful. User ID = $userId, new user = $isNewUser',
+    await _startWithAccount(
+      (authService) => authService.signInWithGoogle(),
+      providerName: 'Google',
     );
-
-    await ref.read(currentAppSessionProvider.notifier).signIn(userId: userId);
   }
 
   Future<void> startWithApple() async {
-    state = const AsyncValue.loading();
-
-    final authService = ref.read(authServiceProvider);
-    final result = await authService.signInWithApple();
-
-    final userId = result.userId;
-    final isNewUser = result.isNewUser;
-    _logger.info(
-      'Apple sign-in successful. User ID = $userId, new user = $isNewUser',
+    await _startWithAccount(
+      (authService) => authService.signInWithApple(),
+      providerName: 'Apple',
     );
-
-    await ref.read(currentAppSessionProvider.notifier).signIn(userId: userId);
   }
 
   Future<void> startWithoutAccount() async {
+    // 呼び出し元はこのプロバイダーを監視しないため、提供元の画面を開いている間に
+    // 破棄されうる。ref への参照は await より前に済ませる。
+    final authService = ref.read(authServiceProvider);
+
     state = const AsyncValue.loading();
 
+    final keepAliveLink = ref.keepAlive();
+
+    try {
+      await authService.signInAnonymously();
+    } finally {
+      keepAliveLink.close();
+    }
+  }
+
+  /// 外部アカウントでサインインし、アプリのセッションを開始する。
+  ///
+  /// 提供元の画面を開いている間、このプロバイダーは呼び出し元から監視されない
+  /// ため自動破棄されうる。破棄されると `ref` が無効になり、サインインに成功した
+  /// 直後のセッション開始で例外になってホーム画面へ進めない。そのため、ref への
+  /// 参照はすべて await より前に済ませ、処理の間は明示的に保持する。
+  Future<void> _startWithAccount(
+    Future<SignInResult> Function(AuthService) signIn, {
+    required String providerName,
+  }) async {
     final authService = ref.read(authServiceProvider);
-    await authService.signInAnonymously();
+    final currentAppSession = ref.read(currentAppSessionProvider.notifier);
+
+    state = const AsyncValue.loading();
+
+    final keepAliveLink = ref.keepAlive();
+
+    try {
+      final result = await signIn(authService);
+
+      final userId = result.userId;
+      final isNewUser = result.isNewUser;
+      _logger.info(
+        '$providerName sign-in successful. '
+        'User ID = $userId, new user = $isNewUser',
+      );
+
+      await currentAppSession.signIn(userId: userId);
+    } finally {
+      keepAliveLink.close();
+    }
   }
 }

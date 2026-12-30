@@ -27,10 +27,19 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  /// 利用を開始する処理の実行中か否か。
+  ///
+  /// 匿名での開始と、引き継いだアカウントでの入り直しで共通の状態とする。片方だけを
+  /// 止めると、提供元の画面から戻った後の通信待ちの間に匿名サインインが並行して
+  /// 走り、後から完了したほうが Firebase のユーザーを上書きしうる。引き継いだ
+  /// アカウントではなくゲストとしてホームへ進んでしまうため、すべての開始操作を
+  /// 1 つの状態で止める。
+  bool _isStarting = false;
+
   @override
   Widget build(BuildContext context) {
     final continueWithoutAccountButton = ElevatedButton(
-      onPressed: _startWithoutAccount,
+      onPressed: _isStarting ? null : _startWithoutAccount,
       style: ElevatedButton.styleFrom(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 32),
       ),
@@ -60,7 +69,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       continueWithoutAccountButton,
       if (canSignInWithAccount) ...[
         const SizedBox(height: 24),
-        const _SignInWithAccountSection(),
+        _SignInWithAccountSection(
+          isStarting: _isStarting,
+          onStart: _startWithAccount,
+        ),
       ],
       const SizedBox(height: 32),
       const _AgreementText(),
@@ -98,7 +110,61 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _startWithoutAccount() async {
-    await ref.read(startResultProvider.notifier).startWithoutAccount();
+    await _start(
+      () => ref.read(startResultProvider.notifier).startWithoutAccount(),
+      // 匿名での開始は提供元の画面を挟まないため、ユーザーが取りやめる余地がない。
+      // 失敗した場合は常に知らせる。
+      toMessage: (_) => _startFailedMessage,
+    );
+  }
+
+  /// 引き継いだアカウントでの入り直しを実行する。
+  ///
+  /// どの提供元かによって例外の型が異なるため、文言の組み立ては区画側に委ねる。
+  Future<void> _startWithAccount(
+    Future<void> Function() signIn, {
+    required String? Function(Exception) toMessage,
+  }) async {
+    await _start(signIn, toMessage: toMessage);
+  }
+
+  /// 利用の開始を実行し、成功した場合はホーム画面へ遷移する。
+  ///
+  /// 実行中は、すべての開始操作を止める。文言が `null` の場合は何も表示しない。
+  Future<void> _start(
+    Future<void> Function() start, {
+    required String? Function(Exception) toMessage,
+  }) async {
+    if (_isStarting) {
+      return;
+    }
+
+    setState(() {
+      _isStarting = true;
+    });
+
+    try {
+      await start();
+    } on Exception catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isStarting = false;
+      });
+
+      final message = toMessage(e);
+      if (message == null) {
+        return;
+      }
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+
+      return;
+    }
 
     if (!mounted) {
       return;
@@ -108,29 +174,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       HomeScreen.route(),
     );
   }
+
+  static const _startFailedMessage =
+      'カヴィヴァラさんが事務所の鍵を開けられなかったようです。少し間をおいて、もう一度お試しください。';
 }
 
 /// 引き継いだアカウントで入り直すための区画。
 ///
 /// 新規のユーザーが迷わないよう、「はじめる」より下に、控えめな見た目で置く。
 /// アプリを入れ直した人だけが使う導線であり、初めて開く人には不要なためである。
-class _SignInWithAccountSection extends ConsumerStatefulWidget {
-  const _SignInWithAccountSection();
+///
+/// 実行中の状態と実際の開始処理は親が持つ。匿名での開始と状態を共有し、どちらか
+/// 一方だけが走るようにするためである。この区画は、提供元ごとの見た目と文言だけを
+/// 受け持つ。
+class _SignInWithAccountSection extends ConsumerWidget {
+  const _SignInWithAccountSection({
+    required this.isStarting,
+    required this.onStart,
+  });
+
+  /// 利用を開始する処理の実行中か否か
+  final bool isStarting;
+
+  /// 開始処理と、失敗したときの文言の組み立てを親に渡す
+  final Future<void> Function(
+    Future<void> Function() signIn, {
+    required String? Function(Exception) toMessage,
+  })
+  onStart;
 
   @override
-  ConsumerState<_SignInWithAccountSection> createState() =>
-      _SignInWithAccountSectionState();
-}
-
-class _SignInWithAccountSectionState
-    extends ConsumerState<_SignInWithAccountSection> {
-  /// サインインの実行中か否か。
-  ///
-  /// 実行中に再度押されると、提供元の画面が二重に開くため押せなくする。
-  bool _isSigningIn = false;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     final caption = Text(
@@ -142,13 +216,23 @@ class _SignInWithAccountSectionState
     );
 
     final googleButton = OutlinedButton.icon(
-      onPressed: _isSigningIn ? null : _startWithGoogle,
+      onPressed: isStarting
+          ? null
+          : () => onStart(
+              () => ref.read(startResultProvider.notifier).startWithGoogle(),
+              toMessage: _googleExceptionMessage,
+            ),
       icon: const FaIcon(FontAwesomeIcons.google, size: 16),
       label: const Text('Googleアカウントで入る'),
     );
 
     final appleButton = OutlinedButton.icon(
-      onPressed: _isSigningIn ? null : _startWithApple,
+      onPressed: isStarting
+          ? null
+          : () => onStart(
+              () => ref.read(startResultProvider.notifier).startWithApple(),
+              toMessage: _appleExceptionMessage,
+            ),
       icon: const FaIcon(FontAwesomeIcons.apple, size: 16),
       label: const Text('Appleアカウントで入る'),
       style: OutlinedButton.styleFrom(
@@ -172,64 +256,8 @@ class _SignInWithAccountSectionState
     );
   }
 
-  Future<void> _startWithGoogle() async {
-    await _signIn(
-      () => ref.read(startResultProvider.notifier).startWithGoogle(),
-      toMessage: _googleExceptionMessage,
-    );
-  }
-
-  Future<void> _startWithApple() async {
-    await _signIn(
-      () => ref.read(startResultProvider.notifier).startWithApple(),
-      toMessage: _appleExceptionMessage,
-    );
-  }
-
-  /// サインインを実行し、成功した場合はホーム画面へ遷移する。
-  ///
-  /// 失敗したときの文言は、提供元ごとに異なる例外型から組み立てる。中断した場合は
-  /// ユーザー自身が取りやめた操作であるため、何も表示しない。
-  Future<void> _signIn(
-    Future<void> Function() signIn, {
-    required String? Function(Exception) toMessage,
-  }) async {
-    setState(() {
-      _isSigningIn = true;
-    });
-
-    try {
-      await signIn();
-    } on Exception catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _isSigningIn = false;
-      });
-
-      final message = toMessage(e);
-      if (message == null) {
-        return;
-      }
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
-
-      return;
-    }
-
-    if (!mounted) {
-      return;
-    }
-
-    await Navigator.of(context).pushReplacement(HomeScreen.route());
-  }
-
   /// 中断した場合は null を返し、何も表示しないことを表す。
-  String? _googleExceptionMessage(Exception exception) {
+  static String? _googleExceptionMessage(Exception exception) {
     if (exception is! SignInWithGoogleException) {
       return _uncategorizedMessage;
     }
@@ -241,7 +269,7 @@ class _SignInWithAccountSectionState
   }
 
   /// 中断した場合は null を返し、何も表示しないことを表す。
-  String? _appleExceptionMessage(Exception exception) {
+  static String? _appleExceptionMessage(Exception exception) {
     if (exception is! SignInWithAppleException) {
       return _uncategorizedMessage;
     }

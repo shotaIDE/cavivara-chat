@@ -38,6 +38,14 @@
 
 いずれも `FirebaseRemoteConfig.instance` の例外を捕捉し、無効側へフォールバックする。Firebase の初期化に失敗してもアプリを続行する既存方針に合わせたものであり、設定画面やログイン画面が巻き添えで開けなくなることを防ぐ。
 
+#### 起動時に取得するようにした理由
+
+これまで起動時には `activate()` のみを行い、値の取得はリアルタイム更新に任せて次回起動で反映していた (Firebase のドキュメントの Strategy 3)。この方式では、アプリを入れ直した直後の初回セッションにフェッチ済みの値が 1 つも存在せず、公開済みの設定が一切効かない。
+
+入り直しの導線は、まさにその初回セッションで出す必要がある。そのため `ensureActivateFetchedRemoteConfigs` を `fetchAndActivate()` に変え、3 秒で打ち切るようにした。打ち切った場合と失敗した場合は、従来どおり `activate()` だけを行う。
+
+この変更は起動経路に入るため、他の Remote Config の設定にも影響する。いずれも初回セッションから効くようになる方向の変更である。
+
 ### 公開可否の集約
 
 Remote Config の値を各画面から直接読まない。「機能を有効にするまで一般ユーザーに影響しない」ことを確認すべき箇所を 1 か所に集めるため、次のプロバイダーを経由する。
@@ -67,7 +75,7 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 
 ### ref の寿命
 
-`AccountLinkGuideSeenMarker` と `AccountLinkPresenter` は、呼び出し元が `read` するだけで監視しない。await をまたぐ間に破棄されうるため、次の 2 点を守る。
+`AccountLinkGuideSeenMarker` と `AccountLinkPresenter`、および `StartResult` は、呼び出し元が `read` するだけで監視しない。提供元のサインイン画面を開いている間は特に長く、await をまたぐ間に破棄されうるため、次の 2 点を守る。
 
 - `ref` への参照は最初の await より前にすべて同期的に済ませ、以降は取得済みの Future / notifier だけを使う
 - 保持しているリポジトリが巻き添えで破棄されないよう、処理の間だけ `ref.keepAlive()` で保持する
@@ -79,6 +87,12 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 設定画面の `initState` で記録する。ユーザー情報はこの画面の先頭に表示されるため、画面を開いた時点で読まれたものとして扱ってよい。
 
 記録に失敗しても握りつぶす。メニューに印が残るだけで案内は読めており、次に開いたときに改めて記録を試みる。
+
+### 利用の開始を 1 つの状態で止める
+
+ログイン画面には「はじめる」(匿名) と、引き継いだアカウントでの入り直しの 2 つの開始操作がある。実行中の状態は画面が 1 つだけ持ち、両方を同時に止める。
+
+区画ごとに状態を持つと、提供元の画面から戻った後の通信待ちの間に匿名サインインが並行して走りうる。後から完了したほうが Firebase のユーザーを上書きするため、引き継いだアカウントではなくゲストとしてホームへ進んでしまう。
 
 ### 失敗時の文言
 
@@ -98,8 +112,9 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 
 - `client/lib/data/model/remote_config_snapshot.dart`: パラメーターキーの追加
 - `client/lib/data/model/preference_key.dart`: 既読キーの追加
-- `client/lib/data/service/remote_config_service.dart`: アクセサーの追加
-- `client/lib/ui/feature/auth/login_screen.dart`: 入り直しの導線
+- `client/lib/data/service/remote_config_service.dart`: アクセサーの追加と、起動時に取得するよう変更
+- `client/lib/ui/feature/auth/login_screen.dart`: 入り直しの導線と、開始操作の共通の実行中状態
+- `client/lib/ui/feature/auth/login_presenter.dart`: await をまたぐ `ref` の参照を解消
 - `client/lib/ui/feature/settings/settings_screen.dart`: 引き継ぎへの導線と NEW の印
 - `client/lib/ui/component/app_drawer.dart`: 「設定」への印
 - `client/lib/ui/component/app_drawer_menu_button.dart`: 未読判定に案内を合流
