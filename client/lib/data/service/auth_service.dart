@@ -37,6 +37,9 @@ Stream<UserProfile?> currentUserProfile(Ref ref) {
   });
 }
 
+/// 入り直しで作られてしまったユーザーの削除を試みる回数
+const _deleteUserMaxAttempts = 2;
+
 class AuthService {
   AuthService({required this._errorReportService});
 
@@ -208,28 +211,41 @@ class AuthService {
   /// ユーザーを後始末するために使う。作成直後の呼び出しであるため、再認証は不要で
   /// ある。
   ///
-  /// 削除できなかった場合でも、そのユーザーのまま利用を続けさせないようサインアウト
-  /// する。削除できずに残ったユーザーは、何も持たない空のアカウントであり、放置しても
-  /// 既存のユーザーには影響しない。
-  Future<void> deleteCurrentUser() async {
+  /// 一時的な失敗で空のユーザーが残らないよう、一度だけ再試行する。それでも削除
+  /// できなかった場合は、そのユーザーのまま利用を続けさせないようサインアウトする。
+  /// 残ったユーザーは何も持たない空のアカウントであり、既存のユーザーには影響しない。
+  ///
+  /// 削除できたか否かを返す。削除できなかった場合、呼び出し元は、そのユーザーIDで
+  /// 再び入り直そうとしても引き継げたものとして扱わないよう記録する必要がある。
+  Future<bool> deleteCurrentUser() async {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     if (user == null) {
-      return;
+      return true;
     }
 
-    try {
-      await user.delete();
+    for (var attempt = 1; attempt <= _deleteUserMaxAttempts; attempt++) {
+      try {
+        await user.delete();
 
-      _logger.info('Deleted the newly created user.');
+        _logger.info('Deleted the newly created user.');
 
-      return;
-    } on firebase_auth.FirebaseAuthException catch (e, stack) {
-      _logger.warning('Failed to delete the newly created user.', e);
+        return true;
+      } on firebase_auth.FirebaseAuthException catch (e, stack) {
+        _logger.warning(
+          'Failed to delete the newly created user. '
+          'attempt = $attempt/$_deleteUserMaxAttempts',
+          e,
+        );
 
-      unawaited(_errorReportService.recordError(e, stack));
+        if (attempt == _deleteUserMaxAttempts) {
+          unawaited(_errorReportService.recordError(e, stack));
+        }
+      }
     }
 
     await firebase_auth.FirebaseAuth.instance.signOut();
+
+    return false;
   }
 
   Future<firebase_auth.AuthCredential> _loginGoogle() async {

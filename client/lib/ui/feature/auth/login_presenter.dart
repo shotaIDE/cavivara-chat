@@ -1,4 +1,5 @@
 import 'package:house_worker/data/model/sign_in_result.dart';
+import 'package:house_worker/data/repository/not_linked_user_ids_repository.dart';
 import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/ui/root_presenter.dart';
 import 'package:logging/logging.dart';
@@ -12,13 +13,15 @@ class StartResult extends _$StartResult {
 
   @override
   Future<void> build() async {
-    // 認証を待つ間にセッションのプロバイダーが破棄されないよう、購読してこの
+    // 認証を待つ間に、参照先のプロバイダーが破棄されないよう購読してこの
     // プロバイダーの生存期間中は保持する。`keepAlive()` が保持するのは自分自身
     // だけであり、`read` で取得した相手は別に保持しなければならない。
     //
     // 破棄されると、認証に成功した後の `signIn` が破棄済みの notifier への
     // 書き込みになり、ホーム画面へ進めない。
-    ref.listen(currentAppSessionProvider, (_, _) {});
+    ref
+      ..listen(currentAppSessionProvider, (_, _) {})
+      ..listen(notLinkedUserIdsRepositoryProvider, (_, _) {});
 
     return;
   }
@@ -60,6 +63,10 @@ class StartResult extends _$StartResult {
   /// 元のアカウントに戻れたと誤解させる。作られたユーザーを後始末し、失敗として
   /// ログイン画面に留める。
   ///
+  /// 後始末の削除に失敗すると、空のユーザーが残る。そのユーザーで再び試すと新規
+  /// ではなくなるため、新規か否かだけでは判別できない。削除できなかったユーザーID を
+  /// 記録しておき、突き合わせて拒む。
+  ///
   /// 提供元の画面を開いている間、このプロバイダーは呼び出し元から監視されない
   /// ため自動破棄されうる。破棄されると `ref` が無効になり、サインインに成功した
   /// 直後のセッション開始で例外になってホーム画面へ進めない。そのため、ref への
@@ -70,22 +77,37 @@ class StartResult extends _$StartResult {
   }) async {
     final authService = ref.read(authServiceProvider);
     final currentAppSession = ref.read(currentAppSessionProvider.notifier);
+    final notLinkedUserIdsFuture = ref.read(
+      notLinkedUserIdsRepositoryProvider.future,
+    );
+    final notLinkedUserIds = ref.read(
+      notLinkedUserIdsRepositoryProvider.notifier,
+    );
 
     state = const AsyncValue.loading();
 
     final keepAliveLink = ref.keepAlive();
 
     try {
+      final knownNotLinkedUserIds = await _readNotLinkedUserIds(
+        notLinkedUserIdsFuture,
+      );
+
       final result = await signIn(authService);
 
       final userId = result.userId;
-      if (result.isNewUser) {
+      if (result.isNewUser || knownNotLinkedUserIds.contains(userId)) {
         _logger.warning(
-          '$providerName sign-in created a new user. '
-          'The account is not linked to any existing user.',
+          '$providerName sign-in resulted in an account that is not linked to '
+          'any existing user. new user = ${result.isNewUser}',
         );
 
-        await authService.deleteCurrentUser();
+        final isDeleted = await authService.deleteCurrentUser();
+        if (!isDeleted) {
+          // 削除できなかったユーザーは空のまま残る。次に同じアカウントで試された
+          // ときに新規ではなくなるため、ここで記録しておく。
+          await notLinkedUserIds.add(userId);
+        }
 
         throw const AccountNotLinkedException();
       }
@@ -95,6 +117,22 @@ class StartResult extends _$StartResult {
       await currentAppSession.signIn(userId: userId);
     } finally {
       keepAliveLink.close();
+    }
+  }
+
+  /// 削除できずに残ったユーザーID の一覧を読み出す。
+  ///
+  /// 取得できなかった場合は空として扱い、新規か否かだけで判断する。記録を読めない
+  /// ことを理由に、入り直せるはずの人を拒むことは避ける。
+  Future<Set<String>> _readNotLinkedUserIds(
+    Future<Set<String>> notLinkedUserIdsFuture,
+  ) async {
+    try {
+      return await notLinkedUserIdsFuture;
+    } on Exception catch (e) {
+      _logger.warning('引き継がれていないユーザーID の記録を取得できませんでした', e);
+
+      return const {};
     }
   }
 }

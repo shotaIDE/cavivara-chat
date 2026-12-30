@@ -100,7 +100,13 @@ Remote Config の値を各画面から直接読まない。「機能を有効に
 
 `signInWithGoogle` / `signInWithApple` は、引き継ぎに使われていないアカウントが選ばれると新しいユーザーを作って成功を返す。入り直しの導線ではこれを失敗として扱い、`SignInResult.isNewUser` を見て `AccountNotLinkedException` を投げる。
 
-作られたユーザーは `AuthService.deleteCurrentUser` で削除する。作成直後であるため再認証は不要である。削除できなかった場合はサインアウトのみ行う。残るのは何も持たない空のアカウントであり、既存のユーザーには影響しない。
+作られたユーザーは `AuthService.deleteCurrentUser` で削除する。作成直後であるため再認証は不要である。一時的な失敗で空のユーザーが残らないよう、削除は一度だけ再試行する。
+
+それでも削除できなかった場合は、サインアウトのみ行い、そのユーザーID を `NotLinkedUserIdsRepository` に記録する。残った空のユーザーで再び入り直そうとすると `isNewUser` は false になるため、新規か否かだけでは判別できないからである。記録と突き合わせて、引き継がれていないアカウントとして改めて拒む。
+
+記録を読めなかった場合は、空として扱い新規か否かだけで判断する。記録を読めないことを理由に、入り直せるはずの人を拒むことは避ける。
+
+**残る限界**: この記録は端末内にあるため、アプリを入れ直すと失われる。削除に失敗した状態でさらに入れ直し、同じアカウントで試した場合は、引き継げたものとして扱われる。これを完全に塞ぐには、引き継ぎが完了したことをサーバー側に記録する必要がある。VPや称号のサーバー側への保存と同じ土台であり、本件の対象外とした。
 
 ### iOS の URL スキーム
 
@@ -118,6 +124,7 @@ Google のサインインは、認証後にアプリへ戻るためのコール�
 
 ### 追加
 
+- `client/lib/data/repository/not_linked_user_ids_repository.dart`
 - `client/lib/data/repository/seen_account_link_guide_repository.dart`
 - `client/lib/ui/feature/auth/account_link_presenter.dart`
 - `client/lib/ui/feature/auth/account_link_screen.dart`
