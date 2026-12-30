@@ -5,6 +5,7 @@ import 'package:house_worker/ui/component/cavivara_portrait.dart';
 import 'package:house_worker/ui/component/haptic_feedback_helper.dart';
 import 'package:house_worker/ui/component/supporter_title_caption.dart';
 import 'package:house_worker/ui/component/supporter_title_extension.dart';
+import 'package:house_worker/ui/feature/auth/account_link_presenter.dart';
 import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:house_worker/ui/feature/settings/support_cavivara_presenter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,6 +40,11 @@ class AppDrawer extends ConsumerWidget {
     // 失敗した場合や公開が有効化されていない場合は null となり、印を出さない
     final eventGuide = ref.watch(yearEndEventGuideProvider).value;
 
+    // 設定画面にまだ見ていない案内があるか。取得に失敗した場合や公開が有効化されて
+    // いない場合は false となり、印を出さない
+    final hasUnreadAccountLinkGuide =
+        ref.watch(hasUnreadAccountLinkGuideProvider).value ?? false;
+
     return Drawer(
       child: SafeArea(
         child: ListView(
@@ -48,7 +54,10 @@ class AppDrawer extends ConsumerWidget {
             const Divider(),
             _buildTalkTile(context),
             _buildCameraTile(context),
-            _buildSettingsTile(context),
+            _buildSettingsTile(
+              context,
+              hasUnreadGuide: hasUnreadAccountLinkGuide,
+            ),
           ],
         ),
       ),
@@ -130,10 +139,37 @@ class AppDrawer extends ConsumerWidget {
     );
   }
 
-  Widget _buildSettingsTile(BuildContext context) {
+  /// 設定画面へ遷移するタイル。
+  ///
+  /// 設定画面にまだ見ていない案内があるときは印を添える。メニューボタンの印は
+  /// 「ドロワーの中に何かある」ことしか伝えないため、ドロワーを開いた人が
+  /// どの項目を見ればよいかを分かるようにする。
+  Widget _buildSettingsTile(
+    BuildContext context, {
+    required bool hasUnreadGuide,
+  }) {
+    // 印の色は、イベントの印と同じ系統の色に合わせる。既定のエラー色のままだと、
+    // 不具合や警告を知らせているように見えてしまう。
+    //
+    // 丸い印は見た目でしか伝わらないため、読み上げにも分かるよう説明を添える。
+    final trailing = hasUnreadGuide
+        ? Semantics(
+            label: 'お知らせがあります',
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.tertiary,
+                shape: BoxShape.circle,
+              ),
+            ),
+          )
+        : null;
+
     return ListTile(
       leading: const Icon(Icons.settings),
       title: const Text('設定'),
+      trailing: trailing,
       onTap: () {
         HapticFeedbackHelper.onNavigationTap();
         Navigator.of(context).pop();

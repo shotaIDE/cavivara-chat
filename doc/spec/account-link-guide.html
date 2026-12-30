@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>アカウントの引き継ぎ 文案・導線レビュー</title>
+<style>
+  :root {
+    --bg: #f3efe9;
+    --surface: #ffffff;
+    --surface-sub: #faf8f5;
+    --border: #e2ddd4;
+    --text: #1f2328;
+    --text-sub: #6b7280;
+    --accent: #1a237e;
+    --ok: #1b7f4b;
+    --ng: #c62828;
+
+    /* アプリのテーマ (Material 3 / seed: 深い藍) に合わせた近似値 */
+    --app-bg: #fdf8f4;
+    --app-surface: #fffbff;
+    --app-outline: #d8c2bc;
+    --app-on-surface: #201a19;
+    --app-on-surface-variant: #534341;
+    --app-primary: #9c4238;
+    --app-on-primary: #ffffff;
+    --app-secondary-container: #ffdad4;
+    --app-on-secondary-container: #3b0907;
+    --app-surface-variant: #f5ded9;
+    --app-tertiary-container: #f8dfa4;
+    --app-on-tertiary-container: #251a00;
+    --app-tertiary: #6c5d2f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #22211f;
+      --surface: #2c2b29;
+      --surface-sub: #333230;
+      --border: #45433f;
+      --text: #f2ede3;
+      --text-sub: #a8a49c;
+      --accent: #9fa8da;
+      --ok: #6ec28f;
+      --ng: #ef9a9a;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 32px 16px 80px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.7;
+  }
+
+  .container { max-width: 1120px; margin: 0 auto; }
+
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: 0.02em; }
+  h2 {
+    font-size: 1.2rem;
+    margin: 48px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 { font-size: 1rem; margin: 28px 0 10px; color: var(--accent); }
+
+  .lead { color: var(--text-sub); margin: 0 0 8px; }
+
+  .note {
+    background: var(--surface-sub);
+    border-left: 3px solid var(--accent);
+    padding: 12px 16px;
+    margin: 16px 0;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.92rem;
+  }
+
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.92rem; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--surface-sub); font-weight: 600; }
+
+  /* 導線の構図 */
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin: 20px 0; }
+  .flow-step {
+    flex: 1 1 220px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .flow-step .stage {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .flow-step .where { font-weight: 600; font-size: 0.95rem; }
+  .flow-step .what { font-size: 0.88rem; color: var(--text-sub); margin-top: 4px; }
+  .flow-arrow { align-self: center; color: var(--text-sub); font-size: 1.3rem; }
+  @media (max-width: 760px) { .flow-arrow { display: none; } }
+
+  /* 端末モック */
+  .mocks { display: flex; flex-wrap: wrap; gap: 24px; margin: 20px 0; }
+  .mock { flex: 0 0 auto; }
+  .mock-caption { font-size: 0.85rem; color: var(--text-sub); margin-bottom: 8px; }
+  .phone {
+    width: 320px;
+    background: var(--app-bg);
+    border: 1px solid var(--app-outline);
+    border-radius: 20px;
+    overflow: hidden;
+    color: var(--app-on-surface);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .appbar {
+    background: var(--app-surface);
+    border-bottom: 1px solid var(--app-outline);
+    padding: 14px 16px;
+    font-weight: 600;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .appbar .menu { font-size: 18px; position: relative; }
+  .appbar .menu .dot {
+    position: absolute; top: -1px; right: -4px;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--app-tertiary);
+  }
+  .section-header {
+    padding: 14px 16px 6px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+    color: var(--app-primary);
+  }
+  .tile {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--app-outline);
+  }
+  .tile .lead-icon { width: 24px; text-align: center; opacity: 0.75; }
+  .tile .body { flex: 1; min-width: 0; }
+  .tile .title { font-weight: 500; }
+  .tile .sub { font-size: 12px; color: var(--app-on-surface-variant); }
+  .tile .trail { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .badge-new {
+    background: var(--app-tertiary-container);
+    color: var(--app-on-tertiary-container);
+    font-size: 10px; font-weight: 700;
+    padding: 2px 8px; border-radius: 999px;
+  }
+  .chev { color: var(--app-on-surface-variant); font-size: 12px; }
+  .dot-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--app-tertiary); }
+
+  .screen-body { padding: 20px 20px 24px; }
+  .screen-body p { margin: 0 0 16px; }
+  .scope-note {
+    background: var(--app-secondary-container);
+    color: var(--app-on-secondary-container);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 13px;
+    display: flex; gap: 12px; align-items: flex-start;
+    margin-bottom: 24px;
+  }
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 14px 16px; border-radius: 20px;
+    font-weight: 600; font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .btn-google { background: var(--app-surface-variant); color: var(--app-on-surface); }
+  .btn-apple { background: #030303; color: #ffffff; }
+  .btn-primary {
+    background: var(--app-primary); color: var(--app-on-primary);
+    border-radius: 20px; padding: 14px 28px;
+    display: inline-flex; margin: 0 auto 0; justify-content: center;
+  }
+  .btn-outline {
+    border: 1px solid var(--app-outline);
+    color: var(--app-primary);
+    background: transparent;
+  }
+  .center { text-align: center; }
+  .caption-sub { font-size: 12px; color: var(--app-on-surface-variant); margin: 0 0 12px; }
+
+  .snackbar {
+    background: #322f2f; color: #f5efee;
+    border-radius: 6px; padding: 12px 16px;
+    font-size: 13px; margin: 8px 0;
+  }
+
+  /* 文案チェック */
+  .copy-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .copy-meta { font-size: 0.78rem; color: var(--text-sub); margin-bottom: 6px; }
+  .copy-text {
+    font-size: 0.95rem;
+    white-space: pre-wrap;
+    border-left: 3px solid var(--border);
+    padding-left: 12px;
+    margin-bottom: 8px;
+  }
+  .verdict { font-size: 0.85rem; font-weight: 600; }
+  .verdict.ok { color: var(--ok); }
+  .verdict.ng { color: var(--ng); }
+  .verdict .detail { font-weight: 400; color: var(--text-sub); }
+
+  .summary {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    font-weight: 600;
+  }
+  .summary.ok { border-color: var(--ok); color: var(--ok); }
+  .summary.ng { border-color: var(--ng); color: var(--ng); }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>アカウントの引き継ぎ 文案・導線レビュー</h1>
+<p class="lead">
+  アプリ内に表示する文言と、X での告知文案をまとめたページ。禁止語と文字数はページ内で自動判定する。
+  文案を書き換えて再読み込みすれば、判定もやり直される。
+</p>
+<p class="lead">
+  正本は <code>doc/requirement/account-link.md</code>。文言を変えるときは必ず両方を更新する。
+</p>
+
+<div id="summary" class="summary">判定中…</div>
+
+<h2>1. 気づく → 知る → 動く</h2>
+
+<div class="flow">
+  <div class="flow-step">
+    <span class="stage">気づく</span>
+    <div class="where">ホーム画面のメニューボタン</div>
+    <div class="what">まだ見ていない案内があるときに丸い印を添える</div>
+  </div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step">
+    <span class="stage">気づく</span>
+    <div class="where">ドロワーの「設定」</div>
+    <div class="what">同じ条件で丸い印を添える</div>
+  </div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step">
+    <span class="stage">知る</span>
+    <div class="where">設定画面のユーザー情報</div>
+    <div class="what">何ができるのかを 1 行で示し、NEW の印を添える</div>
+  </div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step">
+    <span class="stage">動く</span>
+    <div class="where">アカウントの引き継ぎ画面</div>
+    <div class="what">引き継ぎの範囲を説明し、提供元ごとのボタンを置く</div>
+  </div>
+</div>
+
+<div class="note">
+  印は設定画面を開くと消える。主要画面にバナーやダイアログは割り込ませない。
+</div>
+
+<h2>2. 画面</h2>
+
+<div class="mocks">
+
+  <div class="mock">
+    <div class="mock-caption">ホーム画面 (未読の印あり)</div>
+    <div class="phone">
+      <div class="appbar"><span class="menu">☰<span class="dot"></span></span><span>カヴィヴァラさん</span></div>
+      <div class="screen-body center" style="padding:48px 20px;color:var(--app-on-surface-variant);font-size:13px;">
+        （会話画面。バナーやダイアログは出さない）
+      </div>
+    </div>
+  </div>
+
+  <div class="mock">
+    <div class="mock-caption">ドロワー (「設定」に印)</div>
+    <div class="phone">
+      <div class="screen-body" style="padding:24px 16px;text-align:center;color:var(--app-on-surface-variant);font-size:13px;">
+        （肖像画と称号）
+      </div>
+      <div class="tile"><span class="lead-icon">💬</span><div class="body"><div class="title">トーク</div></div></div>
+      <div class="tile"><span class="lead-icon">📷</span><div class="body"><div class="title">カメラ</div></div></div>
+      <div class="tile">
+        <span class="lead-icon">⚙️</span>
+        <div class="body"><div class="title">設定</div></div>
+        <div class="trail"><span class="dot-mark"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock">
+    <div class="mock-caption">設定画面 (ユーザー情報)</div>
+    <div class="phone">
+      <div class="appbar"><span>設定</span></div>
+      <div class="section-header">ユーザー情報</div>
+      <div class="tile">
+        <span class="lead-icon">👤</span>
+        <div class="body">
+          <div class="title">ゲストユーザー</div>
+          <div class="sub" data-copy="settings-subtitle">アプリを入れ直しても、同じアカウントで入れます</div>
+        </div>
+        <div class="trail"><span class="badge-new">NEW</span><span class="chev">›</span></div>
+      </div>
+      <div class="tile">
+        <span class="lead-icon">🏅</span>
+        <div class="body"><div class="title">応援ステータス</div><div class="sub">30VP - 聴きにきた人</div></div>
+        <div class="trail"><span class="chev">›</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock">
+    <div class="mock-caption">アカウントの引き継ぎ画面</div>
+    <div class="phone">
+      <div class="appbar"><span>アカウントの引き継ぎ</span></div>
+      <div class="screen-body">
+        <p data-copy="link-description">GoogleまたはAppleのアカウントを結びつけると、カヴィヴァラさんが結社の名簿に控えてくれます。アプリを入れ直したり、端末を変えたりしても、同じアカウントで入り直せます。</p>
+        <div class="scope-note">
+          <span>📦</span>
+          <span data-copy="link-scope-note">結びつけても、いまの会話や記録はそのままです。ただし、VP（ヴィヴァポイント）や称号はこの端末に保存されているため、別の端末には引き継がれません。</span>
+        </div>
+        <div class="btn btn-google" data-copy="link-button-google">Googleアカウントで引き継ぐ</div>
+        <div class="btn btn-apple" data-copy="link-button-apple">Appleアカウントで引き継ぐ</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock">
+    <div class="mock-caption">ログイン画面 (入り直しの導線)</div>
+    <div class="phone">
+      <div class="screen-body center">
+        <div style="font-size:18px;font-weight:600;margin-bottom:12px;">カヴィヴァラチャット</div>
+        <div style="color:var(--app-on-surface-variant);font-size:13px;margin-bottom:24px;">カヴィヴァラさんと<br>楽しくおしゃべりしよう</div>
+        <div class="btn btn-primary">はじめる</div>
+        <div style="height:24px;"></div>
+        <p class="caption-sub" data-copy="signin-caption">アカウントを引き継いでいる場合</p>
+        <div class="btn btn-outline" data-copy="signin-button-google">Googleアカウントで入る</div>
+        <div class="btn btn-outline" data-copy="signin-button-apple">Appleアカウントで入る</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<h2>3. 文案（アプリ内）</h2>
+<div id="app-copy"></div>
+
+<h2>4. 文案（X での告知）</h2>
+<p class="lead">
+  <code>enableAccountLinkGuide</code> を広く配信した後に投稿する。先に投稿すると、設定画面を開いても導線がない状態になる。
+</p>
+<div id="promo-copy"></div>
+
+<h2>5. 判定の基準</h2>
+
+<table>
+  <thead><tr><th>基準</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td>禁止語</td><td>会員登録 / 新規登録 / データ / 記録を引き継 / 消えてしま / 失われ / ログイン（文中の語として）</td></tr>
+    <tr><td>文字数</td><td>X の投稿は 140 字以内。設定画面のサブタイトルは 28 字以内（1 行に収める）</td></tr>
+    <tr><td>語り口</td><td>アプリからの語り（敬体の三人称）。「〜ヴィヴァ」はカヴィヴァラさん本人のセリフにのみ使うため、ここでは禁止</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <strong>「ログイン」について：</strong>
+  ボタンの文言としては使わない。ただしログイン画面という画面名、および既存の「ログインボーナス」は対象外とする。
+  判定では文案本文のみを見る。
+</div>
+
+<script>
+(() => {
+  // 文案。data-copy 属性で画面モックと対応付け、両方を 1 か所から描画する。
+  const APP_COPY = [
+    {
+      id: 'settings-subtitle',
+      place: '設定画面 / ユーザー情報のサブタイトル',
+      text: 'アプリを入れ直しても、同じアカウントで入れます',
+      maxLength: 28,
+    },
+    {
+      id: 'link-description',
+      place: '引き継ぎ画面 / 説明',
+      text: 'GoogleまたはAppleのアカウントを結びつけると、カヴィヴァラさんが結社の名簿に控えてくれます。アプリを入れ直したり、端末を変えたりしても、同じアカウントで入り直せます。',
+    },
+    {
+      id: 'link-scope-note',
+      place: '引き継ぎ画面 / 範囲の注記',
+      text: '結びつけても、いまの会話や記録はそのままです。ただし、VP（ヴィヴァポイント）や称号はこの端末に保存されているため、別の端末には引き継がれません。',
+    },
+    {
+      id: 'link-button-google',
+      place: '引き継ぎ画面 / ボタン',
+      text: 'Googleアカウントで引き継ぐ',
+    },
+    {
+      id: 'link-button-apple',
+      place: '引き継ぎ画面 / ボタン',
+      text: 'Appleアカウントで引き継ぐ',
+    },
+    {
+      id: 'link-success',
+      place: '引き継ぎ成功時 / スナックバー',
+      text: 'カヴィヴァラさんが名簿に控えてくれました。',
+    },
+    {
+      id: 'link-already-in-use',
+      place: '引き継ぎ失敗時 / すでに使われているアカウント',
+      text: 'そのアカウントは、すでに別の名簿に控えられています。別のアカウントでお試しください。',
+    },
+    {
+      id: 'link-uncategorized',
+      place: '引き継ぎ失敗時 / その他',
+      text: 'カヴィヴァラさんが名簿に書き写すのに手間取ってしまったようです。少し間をおいて、もう一度お試しください。',
+    },
+    {
+      id: 'signin-caption',
+      place: 'ログイン画面 / 見出し',
+      text: 'アカウントを引き継いでいる場合',
+      maxLength: 28,
+    },
+    {
+      id: 'signin-button-google',
+      place: 'ログイン画面 / ボタン',
+      text: 'Googleアカウントで入る',
+    },
+    {
+      id: 'signin-button-apple',
+      place: 'ログイン画面 / ボタン',
+      text: 'Appleアカウントで入る',
+    },
+    {
+      id: 'signin-uncategorized',
+      place: '入り直し失敗時 / その他',
+      text: 'カヴィヴァラさんが名簿を見つけられなかったようです。少し間をおいて、もう一度お試しください。',
+    },
+    {
+      id: 'link-in-progress',
+      place: '引き継ぎ画面 / 手続き中に閉じようとしたとき',
+      text: 'カヴィヴァラさんが名簿に書き写しています。終わるまでお待ちください。',
+    },
+    {
+      id: 'signin-not-linked',
+      place: '入り直し失敗時 / 引き継ぎに使われていないアカウント',
+      text: 'そのアカウントは名簿に見当たりませんでした。引き継ぎのときに使ったアカウントをお確かめください。',
+    },
+    {
+      id: 'start-failed',
+      place: 'ログイン画面 / 「はじめる」の失敗時',
+      text: 'カヴィヴァラさんが事務所の鍵を開けられなかったようです。少し間をおいて、もう一度お試しください。',
+    },
+  ];
+
+  const PROMO_COPY = [
+    {
+      id: 'x-post-1',
+      place: 'X / 告知',
+      text: 'カヴィヴァラチャットに、アカウントの引き継ぎが増えました。\nGoogle か Apple のアカウントを結びつけておくと、アプリを入れ直しても同じアカウントで入り直せます。\n設定画面のユーザー情報から結びつけられます。',
+      maxLength: 140,
+    },
+    {
+      id: 'x-post-2',
+      place: 'X / 補足',
+      text: '引き継げるのはアカウントです。VP（ヴィヴァポイント）や称号は端末のなかに控えてあるため、別の端末には引き継がれません。カヴィヴァラさんが名簿に控えているのは、持ち物ではなく人のほうです。',
+      maxLength: 140,
+    },
+  ];
+
+  // 実態と食い違う言い方、および不安を煽る言い方を禁止する。
+  const BANNED = [
+    { word: '会員登録', why: '新しく何かを作る印象になる' },
+    { word: '新規登録', why: '新しく何かを作る印象になる' },
+    { word: 'データ', why: '何が引き継がれるのかが伝わらない' },
+    { word: '記録を引き継', why: 'VPや称号まで引き継がれると受け取られる' },
+    { word: '消えてしま', why: '不安を煽って操作させることになる' },
+    { word: '失われ', why: '不安を煽って操作させることになる' },
+    { word: 'ログイン', why: 'ボタンの文言としては使わない（記録が作り直されると受け取られる）' },
+    { word: 'ヴィヴァよ', why: 'カヴィヴァラさん本人のセリフになる。アプリからの語りに揃える' },
+  ];
+
+  let hasNg = false;
+
+  const check = (item) => {
+    const problems = [];
+
+    for (const banned of BANNED) {
+      if (item.text.includes(banned.word)) {
+        problems.push(`禁止語「${banned.word}」: ${banned.why}`);
+      }
+    }
+
+    // 改行は投稿上も 1 文字として数えられるため、そのまま長さに含める。
+    const length = [...item.text].length;
+    if (item.maxLength && length > item.maxLength) {
+      problems.push(`${item.maxLength}字を超えています（${length}字）`);
+    }
+
+    return { problems, length };
+  };
+
+  const render = (items, container) => {
+    container.innerHTML = '';
+
+    for (const item of items) {
+      const { problems, length } = check(item);
+      if (problems.length > 0) {
+        hasNg = true;
+      }
+
+      const box = document.createElement('div');
+      box.className = 'copy-item';
+
+      const meta = document.createElement('div');
+      meta.className = 'copy-meta';
+      meta.textContent = item.maxLength
+        ? `${item.place}（${length} / ${item.maxLength}字）`
+        : `${item.place}（${length}字）`;
+
+      const text = document.createElement('div');
+      text.className = 'copy-text';
+      text.textContent = item.text;
+
+      const verdict = document.createElement('div');
+      verdict.className = `verdict ${problems.length === 0 ? 'ok' : 'ng'}`;
+      verdict.textContent = problems.length === 0
+        ? '✓ 問題なし'
+        : `✗ ${problems.length}件`;
+      if (problems.length > 0) {
+        const detail = document.createElement('div');
+        detail.className = 'detail';
+        detail.textContent = problems.join(' / ');
+        verdict.appendChild(detail);
+      }
+
+      box.append(meta, text, verdict);
+      container.appendChild(box);
+
+      // 画面モックの同じ文言も、この定義から描き直す。二重管理を避けるため。
+      const mock = document.querySelector(`[data-copy="${item.id}"]`);
+      if (mock) {
+        mock.textContent = item.text;
+      }
+    }
+  };
+
+  render(APP_COPY, document.getElementById('app-copy'));
+  render(PROMO_COPY, document.getElementById('promo-copy'));
+
+  const summary = document.getElementById('summary');
+  summary.className = `summary ${hasNg ? 'ng' : 'ok'}`;
+  summary.textContent = hasNg
+    ? '✗ 判定に引っかかった文案があります。上の各項目を確認してください。'
+    : `✓ 全 ${APP_COPY.length + PROMO_COPY.length} 件の文案が、禁止語・文字数の判定を通りました。`;
+})();
+</script>
+
+</div>
+</body>
+</html>

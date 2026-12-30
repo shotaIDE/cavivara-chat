@@ -7,6 +7,7 @@ import 'package:house_worker/data/model/remote_config_snapshot.dart';
 import 'package:house_worker/data/model/year_end_event_phase.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/login_bonus_granted_dates_repository.dart';
+import 'package:house_worker/data/repository/seen_account_link_guide_repository.dart';
 import 'package:house_worker/data/repository/seen_year_end_event_guide_stages_repository.dart';
 import 'package:house_worker/data/repository/skip_clear_chat_confirmation_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
@@ -44,6 +45,7 @@ class DebugScreen extends StatelessWidget {
           SectionHeader(title: '設定リセット'),
           _ResetConfirmationSettingsTile(),
           _ResetSeenYearEndEventGuideTile(),
+          _ResetSeenAccountLinkGuideTile(),
           SectionHeader(title: 'VP設定'),
           _ResetVPTile(),
           _SetVPToCustomValueTile(),
@@ -116,6 +118,25 @@ class _ResetSeenYearEndEventGuideTile extends ConsumerWidget {
       onTap: () async {
         await ref
             .read(seenYearEndEventGuideStagesRepositoryProvider.notifier)
+            .resetForDebug();
+      },
+    );
+  }
+}
+
+/// アカウント引き継ぎの案内を見た記録を消し、メニューの印が出る状態に戻すタイル。
+///
+/// 印は案内を一度見ると消えるため、実機で見た目を確認し直すために使う。
+class _ResetSeenAccountLinkGuideTile extends ConsumerWidget {
+  const _ResetSeenAccountLinkGuideTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListTile(
+      title: const Text('アカウント引き継ぎの案内を見た記録をリセット'),
+      onTap: () async {
+        await ref
+            .read(seenAccountLinkGuideRepositoryProvider.notifier)
             .resetForDebug();
       },
     );
