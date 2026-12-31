@@ -133,6 +133,53 @@ void main() {
         );
       });
 
+      test('引き継ぎより前に獲得していたVPが失われないこと', () async {
+        container.dispose();
+        setUpLocalData({PreferenceKey.totalVivaPoint.name: 42});
+        // 引き継ぎに先立って、アプリでVPを獲得していた状態にする。
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 5);
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+
+        // 引き継いだ分は別に持たせるため、獲得済みの分を上書きしない。
+        expect(await userDatabaseService.getTotalVivaPoint(), 47);
+      });
+
+      test('引き継ぎ済みとして記録されている場合は、引き継がれないこと', () async {
+        container.dispose();
+        setUpLocalData({
+          PreferenceKey.totalVivaPoint.name: 42,
+          PreferenceKey.localUserDataMigrated.name: true,
+        });
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+
+        expect(userDatabaseService.migratedLocalData, isNull);
+        expect(await userDatabaseService.getTotalVivaPoint(), 0);
+      });
+
+      test('読み取れない項目があっても、残りの項目は引き継がれること', () async {
+        final badge = EarnedBadge(
+          badge: AppBadge.firstLaunch,
+          earnedAt: DateTime(2026, 6, 27, 12),
+        );
+
+        container.dispose();
+        setUpLocalData({
+          PreferenceKey.earnedBadgeList.name: jsonEncode([
+            {'badge': 'これは知らないバッジ', 'earnedAt': 'これは日時ではない'},
+            badge.toJson(),
+          ]),
+        });
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+
+        expect(await userDatabaseService.getEarnedBadges(), equals([badge]));
+      });
+
       test('二度呼ばれても、VPが二重に引き継がれないこと', () async {
         container.dispose();
         setUpLocalData({PreferenceKey.totalVivaPoint.name: 42});

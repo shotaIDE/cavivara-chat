@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:collection/collection.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
@@ -8,6 +10,7 @@ import 'package:house_worker/data/model/not_signed_in_error.dart';
 import 'package:house_worker/data/model/support_history.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/data/model/user_profile.dart';
+import 'package:house_worker/data/service/error_report_service.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -22,6 +25,7 @@ const _updatedAtFieldName = 'updatedAt';
 const _signInMethodFieldName = 'signInMethod';
 const _displayNameFieldName = 'displayName';
 const _totalVivaPointFieldName = 'totalVivaPoint';
+const _migratedVivaPointFieldName = 'migratedVivaPoint';
 const _loginBonusGrantedDatesFieldName = 'loginBonusGrantedDates';
 const _localDataMigratedAtFieldName = 'localDataMigratedAt';
 const _earnedAtFieldName = 'earnedAt';
@@ -36,9 +40,17 @@ const _totalVivaPointAfterFieldName = 'totalVivaPointAfter';
 /// 決まるID を使う。
 const _migratedSupportHistoryIdPrefix = 'local-';
 
+/// 1回の一括書き込みに含める書き込みの数の上限。
+///
+/// Firestore の一括書き込みは 500 件までであるため、それを超えないようにする。
+/// 超えると、引き継ぎ全体が拒まれる。
+const _maxWritesPerBatch = 400;
+
 @riverpod
 UserDatabaseService userDatabaseService(Ref ref) {
-  return UserDatabaseService();
+  return UserDatabaseService(
+    errorReportService: ref.watch(errorReportServiceProvider),
+  );
 }
 
 /// ユーザーごとの情報を Firestore に読み書きするサービス。
@@ -48,37 +60,49 @@ UserDatabaseService userDatabaseService(Ref ref) {
 /// ```text
 /// users/{ユーザーID}
 ///   createdAt, updatedAt, signInMethod, displayName,
-///   totalVivaPoint, loginBonusGrantedDates, localDataMigratedAt
+///   totalVivaPoint, migratedVivaPoint, loginBonusGrantedDates,
+///   localDataMigratedAt
 ///   earnedBadges/{バッジの名前}
 ///     earnedAt
 ///   supportHistories/{自動採番ID}
 ///     supportedAt, plan, earnedVivaPoint, totalVivaPointAfter
 /// ```
 ///
+/// ## 書き込みはサーバーの応答を待たない
+///
+/// Firestore の書き込みは、端末内の控えにはすぐ反映される一方、返される Future は
+/// サーバーが受け取るまで完了しない。待ってしまうと、公演会場のように電波の
+/// 届きにくい場所で、二次元コードの読み取りやVPの加算が返らなくなる。続けて行う
+/// はずの加算が始まらないまま終了されると、バッジだけが残ってVPが失われる。
+///
+/// そのため、書き込みは端末内の控えに積んだ時点で完了として扱い、サーバーへの
+/// 反映は Firestore に任せる。失敗した場合は記録のみ行う。
+///
+/// ## 書き込みは繰り返しても結果が変わらない
+///
 /// 書き込みはいずれも、同じ内容を繰り返し適用しても結果の変わらない操作
 /// (`FieldValue.increment`、`FieldValue.arrayUnion`、決まったID への `set`) で
-/// 行い、トランザクションは使わない。トランザクションはサーバーと通信できないと
-/// 完了しないため、公演会場のように電波の届きにくい場所で二次元コードの読み取りや
-/// VPの加算を受け付けられなくなる。追記の操作であれば、通信が回復した時点で
-/// まとめて反映される。
+/// 行う。トランザクションは通信できないと完了しないため使わない。
 class UserDatabaseService {
+  UserDatabaseService({required this._errorReportService});
+  final ErrorReportService _errorReportService;
   final _logger = Logger('UserDatabaseService');
 
   /// サインイン中のユーザーの文書を用意する。
   ///
-  /// まだ端末内のデータを引き継いでいない場合は、[localData] の内容を書き移す。
-  /// 引き継ぎ済みか否かは、ユーザーの文書の [_localDataMigratedAtFieldName] の
-  /// 有無で判断する。「文書があるか否か」では判断しない。引き継ぎに失敗した後で
-  /// VPが加算されると、加算の書き込みによって文書だけが先にできてしまい、
-  /// 引き継ぐべきデータが取り残されるためである。
+  /// [hasMigratedLocalData] が false の場合は、端末内に残っている [localData] を
+  /// 書き移す。引き継ぎ済みか否かは端末ごとに記録する。Firestore 側の印で
+  /// 判断すると、旧データを持たない端末が先に使われた場合に印だけが付き、後から
+  /// 旧データを持つ端末を使っても引き継がれなくなる。
   ///
-  /// 判断のための読み出しはサーバーからのみ行う。通信できない場合は何もせず、
-  /// 次回の起動で改めて試す。端末内に残っている古い内容をもとに引き継ぐと、
-  /// 別の端末で引き継ぎ済みであっても、もう一度引き継いでしまう。
-  ///
-  /// 引き継ぎは一括書き込みで行うため、途中まで適用された状態にはならない。
-  /// そのため、失敗して次回の起動でやり直しても、VPが二重に加算されることはない。
-  Future<void> setUpCurrentUser({required LocalUserData localData}) async {
+  /// 引き継ぎの書き込みは、繰り返し適用しても結果が変わらない形で行う。
+  /// 端末内から引き継いだVPは [_migratedVivaPointFieldName] に絶対値で持たせ、
+  /// アプリで獲得したVPとは分けている。加算で書くと、やり直したときに二重に
+  /// 積まれてしまうためである。
+  void setUpCurrentUser({
+    required LocalUserData localData,
+    required bool hasMigratedLocalData,
+  }) {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     if (user == null) {
       throw NotSignedInError();
@@ -87,50 +111,66 @@ class UserDatabaseService {
     final profile = UserProfile.fromFirebaseAuthUser(user);
     final document = _getUserDocument(user.uid);
 
-    final snapshot = await document.get(
-      const GetOptions(source: Source.server),
-    );
-
-    final hasMigrated = snapshot.data()?[_localDataMigratedAtFieldName] != null;
-    if (hasMigrated) {
-      await document.set(_buildProfileData(profile), SetOptions(merge: true));
+    if (hasMigratedLocalData) {
+      _queueWrite(
+        document.set(_buildProfileData(profile), SetOptions(merge: true)),
+        description: 'プロフィールの書き込み',
+      );
 
       return;
     }
 
-    await _migrateLocalData(
+    // 文書を作った日時は、アカウントが作られた日時をそのまま使う。読み出しを
+    // 挟まずに決められ、同じアカウントを別の端末で使っても同じ値になる。
+    _migrateLocalData(
       document,
       profile: profile,
+      createdAt: user.metadata.creationTime ?? DateTime.now(),
       localData: localData,
-      isNewUser: !snapshot.exists,
     );
   }
 
   /// 累計VPを取得する。
   Future<int> getTotalVivaPoint() async {
     final snapshot = await _currentUserDocument.get();
-    final value = snapshot.data()?[_totalVivaPointFieldName];
 
-    return (value as num?)?.toInt() ?? 0;
+    return _toTotalVivaPoint(snapshot.data());
   }
 
-  /// 累計VPを加算する。
+  /// 累計VPを加算し、加算後の累計VPを返す。
   ///
   /// 現在値の読み出しを挟まないため、別々の契機から同時に加算されても、いずれの
   /// 加算も失われない。
-  Future<void> addTotalVivaPoint(int delta) async {
-    await _currentUserDocument.set(<String, dynamic>{
-      _totalVivaPointFieldName: FieldValue.increment(delta),
-      _updatedAtFieldName: FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  ///
+  /// 加算後の累計VPは端末内の控えから読み直す。控えには、他の端末で加算されて
+  /// 同期済みの分も含まれるため、手元で足し合わせるよりも実際の値に近くなる。
+  /// 読み出せなかった場合は null を返し、呼び出し元の計算に委ねる。
+  Future<int?> addTotalVivaPoint(int delta) {
+    final document = _currentUserDocument;
+
+    _queueWrite(
+      document.set(<String, dynamic>{
+        _totalVivaPointFieldName: FieldValue.increment(delta),
+        _updatedAtFieldName: FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+      description: 'VPの加算',
+    );
+
+    return _readTotalVivaPointFromCache(document);
   }
 
   /// 累計VPを指定の値にする。
-  Future<void> setTotalVivaPoint(int point) async {
-    await _currentUserDocument.set(<String, dynamic>{
-      _totalVivaPointFieldName: point,
-      _updatedAtFieldName: FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  ///
+  /// 端末内から引き継いだ分も含めて指定の値になるよう、引き継いだ分は 0 にする。
+  void setTotalVivaPoint(int point) {
+    _queueWrite(
+      _currentUserDocument.set(<String, dynamic>{
+        _totalVivaPointFieldName: point,
+        _migratedVivaPointFieldName: 0,
+        _updatedAtFieldName: FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+      description: 'VPの設定',
+    );
   }
 
   /// ログインボーナスを付与した日付の一覧を取得する。
@@ -151,21 +191,27 @@ class UserDatabaseService {
   /// ログインボーナスを付与した日付を追加する。
   ///
   /// 日付は時刻を落とした形で持つため、同じ日を重ねて追加しても増えない。
-  Future<void> addLoginBonusGrantedDate(DateTime date) async {
-    await _currentUserDocument.set(<String, dynamic>{
-      _loginBonusGrantedDatesFieldName: FieldValue.arrayUnion(<String>[
-        _formatDate(date),
-      ]),
-      _updatedAtFieldName: FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  void addLoginBonusGrantedDate(DateTime date) {
+    _queueWrite(
+      _currentUserDocument.set(<String, dynamic>{
+        _loginBonusGrantedDatesFieldName: FieldValue.arrayUnion(<String>[
+          _formatDate(date),
+        ]),
+        _updatedAtFieldName: FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+      description: 'ログインボーナスの付与日の追加',
+    );
   }
 
   /// ログインボーナスを付与した日付の一覧を消す。
-  Future<void> clearLoginBonusGrantedDates() async {
-    await _currentUserDocument.set(<String, dynamic>{
-      _loginBonusGrantedDatesFieldName: <String>[],
-      _updatedAtFieldName: FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  void clearLoginBonusGrantedDates() {
+    _queueWrite(
+      _currentUserDocument.set(<String, dynamic>{
+        _loginBonusGrantedDatesFieldName: <String>[],
+        _updatedAtFieldName: FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)),
+      description: 'ログインボーナスの付与日の消去',
+    );
   }
 
   /// 獲得済みバッジの一覧を、獲得した順に新しいものから取得する。
@@ -186,10 +232,13 @@ class UserDatabaseService {
   /// 獲得済みバッジを追加する。
   ///
   /// 文書ID をバッジの名前とするため、同じバッジが二重に積まれることはない。
-  Future<void> addEarnedBadge(EarnedBadge badge) async {
-    await _currentUserEarnedBadges.doc(badge.badge.name).set(<String, dynamic>{
-      _earnedAtFieldName: Timestamp.fromDate(badge.earnedAt),
-    });
+  void addEarnedBadge(EarnedBadge badge) {
+    _queueWrite(
+      _currentUserEarnedBadges.doc(badge.badge.name).set(<String, dynamic>{
+        _earnedAtFieldName: Timestamp.fromDate(badge.earnedAt),
+      }),
+      description: 'バッジの追加',
+    );
   }
 
   /// 獲得済みバッジの一覧を消す。
@@ -210,8 +259,11 @@ class UserDatabaseService {
   }
 
   /// 応援履歴を追加する。
-  Future<void> addSupportHistory(SupportHistory history) async {
-    await _currentUserSupportHistories.add(_buildSupportHistoryData(history));
+  void addSupportHistory(SupportHistory history) {
+    _queueWrite(
+      _currentUserSupportHistories.add(_buildSupportHistoryData(history)),
+      description: '応援履歴の追加',
+    );
   }
 
   /// 応援履歴の一覧を消す。
@@ -240,58 +292,107 @@ class UserDatabaseService {
         .doc(userId);
   }
 
+  /// 書き込みを積む。
+  ///
+  /// サーバーへの反映は待たない。失敗した場合のみ記録する。
+  void _queueWrite(Future<void> write, {required String description}) {
+    unawaited(
+      write.then<void>(
+        (_) {},
+        onError: (Object e, StackTrace stack) {
+          _logger.warning('$descriptionに失敗しました', e);
+
+          unawaited(_errorReportService.recordError(e, stack));
+        },
+      ),
+    );
+  }
+
+  /// 端末内の控えから累計VPを読み出す。
+  ///
+  /// 控えに文書がない場合は読み出せないため、null を返す。
+  Future<int?> _readTotalVivaPointFromCache(
+    DocumentReference<Map<String, dynamic>> document,
+  ) async {
+    try {
+      final snapshot = await document.get(
+        const GetOptions(source: Source.cache),
+      );
+
+      return _toTotalVivaPoint(snapshot.data());
+    } on Exception catch (e) {
+      _logger.warning('端末内の控えから累計VPを読み出せませんでした', e);
+
+      return null;
+    }
+  }
+
   /// 端末内のデータをユーザーの文書に書き移す。
   ///
-  /// VPは加算で書く。引き継ぎの前にVPが加算されていた場合に、その分を消して
-  /// しまわないようにするためである。一括書き込みはすべてが適用されるか、
-  /// まったく適用されないかのいずれかであり、やり直しても二重には加算されない。
-  Future<void> _migrateLocalData(
+  /// 書き込みはいずれも、繰り返し適用しても結果が変わらない形で行う。そのため、
+  /// 一括書き込みを分けても、途中で失敗してやり直しても、二重には積まれない。
+  ///
+  /// - 端末内から引き継いだVP: 引き継いだ分だけを持つ項目へ絶対値で書く
+  /// - ログインボーナスの付与日: `arrayUnion` で重複を取り除く
+  /// - 獲得済みバッジ: バッジの名前を文書ID とする
+  /// - 応援履歴: 並び順から決まる文書ID とする
+  void _migrateLocalData(
     DocumentReference<Map<String, dynamic>> document, {
     required UserProfile profile,
+    required DateTime createdAt,
     required LocalUserData localData,
-    required bool isNewUser,
-  }) async {
-    final batch = FirebaseFirestore.instance.batch();
-
-    final userData = <String, dynamic>{
-      ..._buildProfileData(profile),
-      _localDataMigratedAtFieldName: FieldValue.serverTimestamp(),
-      if (isNewUser) _createdAtFieldName: FieldValue.serverTimestamp(),
-      if (localData.totalVivaPoint != 0)
-        _totalVivaPointFieldName: FieldValue.increment(
-          localData.totalVivaPoint,
-        ),
-      if (localData.loginBonusGrantedDates.isNotEmpty)
-        _loginBonusGrantedDatesFieldName: FieldValue.arrayUnion(
-          localData.loginBonusGrantedDates
-              .map(_formatDate)
-              .toList(growable: false),
-        ),
-    };
-
-    batch.set(document, userData, SetOptions(merge: true));
-
+  }) {
     final earnedBadges = document.collection(_earnedBadgesCollectionName);
-    for (final badge in localData.earnedBadges) {
-      batch.set(earnedBadges.doc(badge.badge.name), <String, dynamic>{
-        _earnedAtFieldName: Timestamp.fromDate(badge.earnedAt),
-      });
-    }
-
     final supportHistories = document.collection(
       _supportHistoriesCollectionName,
     );
-    localData.supportHistories.forEachIndexed((index, history) {
-      batch.set(
-        supportHistories.doc('$_migratedSupportHistoryIdPrefix$index'),
-        _buildSupportHistoryData(history),
-      );
-    });
 
-    await batch.commit();
+    final writes = <void Function(WriteBatch)>[
+      for (final badge in localData.earnedBadges)
+        (batch) =>
+            batch.set(earnedBadges.doc(badge.badge.name), <String, dynamic>{
+              _earnedAtFieldName: Timestamp.fromDate(badge.earnedAt),
+            }),
+      ...localData.supportHistories.mapIndexed(
+        (index, history) =>
+            (WriteBatch batch) => batch.set(
+              supportHistories.doc('$_migratedSupportHistoryIdPrefix$index'),
+              _buildSupportHistoryData(history),
+            ),
+      ),
+      (batch) => batch.set(document, <String, dynamic>{
+        ..._buildProfileData(profile),
+        _createdAtFieldName: Timestamp.fromDate(
+          firebase_auth
+                  .FirebaseAuth
+                  .instance
+                  .currentUser!
+                  .metadata
+                  .creationTime ??
+              DateTime.now(),
+        ),
+        _localDataMigratedAtFieldName: FieldValue.serverTimestamp(),
+        _migratedVivaPointFieldName: localData.totalVivaPoint,
+        if (localData.loginBonusGrantedDates.isNotEmpty)
+          _loginBonusGrantedDatesFieldName: FieldValue.arrayUnion(
+            localData.loginBonusGrantedDates
+                .map(_formatDate)
+                .toList(growable: false),
+          ),
+      }, SetOptions(merge: true)),
+    ];
+
+    for (final chunk in writes.slices(_maxWritesPerBatch)) {
+      final batch = FirebaseFirestore.instance.batch();
+      for (final write in chunk) {
+        write(batch);
+      }
+
+      _queueWrite(batch.commit(), description: '端末内のデータの引き継ぎ');
+    }
 
     if (localData.isEmpty) {
-      _logger.info('Created the user document. new user = $isNewUser');
+      _logger.info('Created the user document.');
 
       return;
     }
@@ -334,6 +435,16 @@ class UserDatabaseService {
       _earnedVivaPointFieldName: history.earnedVP,
       _totalVivaPointAfterFieldName: history.totalVPAfter,
     };
+  }
+
+  /// 累計VPを求める。
+  ///
+  /// アプリで獲得した分と、端末内から引き継いだ分の合計である。
+  int _toTotalVivaPoint(Map<String, dynamic>? data) {
+    final earned = (data?[_totalVivaPointFieldName] as num?)?.toInt() ?? 0;
+    final migrated = (data?[_migratedVivaPointFieldName] as num?)?.toInt() ?? 0;
+
+    return earned + migrated;
   }
 
   EarnedBadge? _toEarnedBadge(
@@ -387,12 +498,14 @@ class UserDatabaseService {
       return;
     }
 
-    final batch = FirebaseFirestore.instance.batch();
-    for (final document in snapshot.docs) {
-      batch.delete(document.reference);
-    }
+    for (final chunk in snapshot.docs.slices(_maxWritesPerBatch)) {
+      final batch = FirebaseFirestore.instance.batch();
+      for (final document in chunk) {
+        batch.delete(document.reference);
+      }
 
-    await batch.commit();
+      _queueWrite(batch.commit(), description: '一覧の消去');
+    }
   }
 
   /// 日付を `yyyy-MM-dd` の形にする。

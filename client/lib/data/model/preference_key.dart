@@ -18,6 +18,16 @@ enum PreferenceKey {
   /// 獲得済みバッジ (Firestore に移す前の版が書き込んだもの)
   earnedBadgeList,
 
+  /// 端末内に残っていたデータを Firestore に引き継いだか否か
+  ///
+  /// 引き継ぎ済みか否かは端末ごとに記録する。Firestore 側の印で判断すると、
+  /// 旧データを持たない端末が先に使われた場合に印だけが付き、後から旧データを
+  /// 持つ端末を使っても引き継がれなくなる。
+  ///
+  /// この記録が消えても、引き継ぎの書き込みは繰り返し適用しても結果が変わらない
+  /// 形で行っているため、二重に積まれることはない。
+  localUserDataMigrated,
+
   chatModeSelection,
   feedbackEmail,
 

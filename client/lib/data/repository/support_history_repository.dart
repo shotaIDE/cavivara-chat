@@ -20,7 +20,7 @@ class SupportHistoryRepository extends _$SupportHistoryRepository {
     // 現在の履歴を取得
     final currentHistories = await future;
 
-    await userDatabaseService.addSupportHistory(history);
+    userDatabaseService.addSupportHistory(history);
 
     // 新しい履歴を先頭に追加（最新が先頭）
     final updatedHistories = [history, ...currentHistories];
@@ -34,9 +34,16 @@ class SupportHistoryRepository extends _$SupportHistoryRepository {
 
   /// 履歴をクリア（デバッグ用）
   Future<void> clear() async {
-    final userDatabaseService = ref.read(userDatabaseServiceProvider);
+    final currentFuture = future;
 
-    await userDatabaseService.clearSupportHistories();
+    await ref.read(userDatabaseServiceProvider).clearSupportHistories();
+
+    // 読み出しの途中であれば、その完了を待ってから上書きする。待たないと、
+    // 後から返ってきた読み出しの結果で、書き込んだ値が消える。
+    await currentFuture.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
 
     if (!ref.mounted) {
       return;

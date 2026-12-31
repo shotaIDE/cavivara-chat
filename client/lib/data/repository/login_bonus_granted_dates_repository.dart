@@ -37,7 +37,7 @@ class LoginBonusGrantedDatesRepository
       return;
     }
 
-    await userDatabaseService.addLoginBonusGrantedDate(normalizedDate);
+    userDatabaseService.addLoginBonusGrantedDate(normalizedDate);
 
     final newDates = [...currentDates, normalizedDate];
 
@@ -50,9 +50,16 @@ class LoginBonusGrantedDatesRepository
 
   /// 付与日の一覧をリセット (デバッグ用)
   Future<void> resetForDebug() async {
-    final userDatabaseService = ref.read(userDatabaseServiceProvider);
+    final currentFuture = future;
 
-    await userDatabaseService.clearLoginBonusGrantedDates();
+    ref.read(userDatabaseServiceProvider).clearLoginBonusGrantedDates();
+
+    // 読み出しの途中であれば、その完了を待ってから上書きする。待たないと、
+    // 後から返ってきた読み出しの結果で、書き込んだ値が消える。
+    await currentFuture.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
 
     if (!ref.mounted) {
       return;

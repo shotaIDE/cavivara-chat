@@ -51,9 +51,16 @@ class EarnedBadgesRepository extends _$EarnedBadgesRepository {
 
   /// 獲得済みバッジの一覧をリセットする (デバッグ用)
   Future<void> resetForDebug() async {
-    final userDatabaseService = ref.read(userDatabaseServiceProvider);
+    final currentFuture = future;
 
-    await userDatabaseService.clearEarnedBadges();
+    await ref.read(userDatabaseServiceProvider).clearEarnedBadges();
+
+    // 読み出しの途中であれば、その完了を待ってから上書きする。待たないと、
+    // 後から返ってきた読み出しの結果で、書き込んだ値が消える。
+    await currentFuture.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
 
     if (!ref.mounted) {
       return;
@@ -72,9 +79,14 @@ class EarnedBadgesRepository extends _$EarnedBadgesRepository {
 
     final current = ref.mounted ? await future : await currentFuture;
 
-    await userDatabaseService.addEarnedBadge(badge);
+    userDatabaseService.addEarnedBadge(badge);
 
-    final updated = [badge, ...current];
+    // 蓄積先ではバッジごとに1件に保たれる。すでに同じバッジがある場合に積み増すと、
+    // 読み直すまでの間だけ一覧に重なって見えるため、古いものを取り除いてから足す。
+    final updated = [
+      badge,
+      ...current.where((earned) => earned.badge != badge.badge),
+    ];
 
     if (!ref.mounted) {
       return;

@@ -8,26 +8,16 @@ class VivaPointRepository extends _$VivaPointRepository {
   /// 直近の加算処理。
   ///
   /// Firestore への加算そのものは追記の操作であり、同時に書き込んでも失われない。
-  /// 一方、画面に出す現在値は、加算前の値に足して求めるため、同時に走ると同じ値を
-  /// もとにした加算同士で片方の結果が失われる。ログインボーナスとイベントのバッジの
-  /// ように、別々の契機から同時に加算されうるため直列化する。
+  /// 一方、画面に出す現在値は、加算前の値に足して求める場合があるため、同時に
+  /// 走ると同じ値をもとにした加算同士で片方の結果が失われる。ログインボーナスと
+  /// イベントのバッジのように、別々の契機から同時に加算されうるため直列化する。
   Future<void> _lastAddPoint = Future<void>.value();
 
-  /// 直近の加算を反映した後のVP。
-  ///
-  /// 加算のたびに読み出し直すと、そのぶん通信が増える。加算は追記で行っており、
-  /// 加算後の値はこのリポジトリだけで決まるため、手元に持っておく。
-  int? _latestPoint;
-
   @override
-  Future<int> build() async {
+  Future<int> build() {
     final userDatabaseService = ref.read(userDatabaseServiceProvider);
 
-    final point = await userDatabaseService.getTotalVivaPoint();
-
-    _latestPoint = point;
-
-    return point;
+    return userDatabaseService.getTotalVivaPoint();
   }
 
   /// VPを加算
@@ -65,13 +55,14 @@ class VivaPointRepository extends _$VivaPointRepository {
   }) async {
     await previous;
 
-    // 初回の読み出しが終わる前に加算された場合に限り、読み出しの完了を待つ。
-    final currentPoint = _latestPoint ?? await currentPointFuture;
-    final newPoint = currentPoint + delta;
+    // 加算後の累計VPは、端末内の控えから読み直した値を使う。控えには他の端末で
+    // 加算された分も含まれるため、手元の値に足すよりも実際の値に近くなる。
+    final newPointFromDatabase = await userDatabaseService.addTotalVivaPoint(
+      delta,
+    );
 
-    await userDatabaseService.addTotalVivaPoint(delta);
-
-    _latestPoint = newPoint;
+    // 控えから読み出せなかった場合に限り、手元の値から求める。
+    final newPoint = newPointFromDatabase ?? await currentPointFuture + delta;
 
     if (!ref.mounted) {
       return newPoint;
@@ -84,11 +75,16 @@ class VivaPointRepository extends _$VivaPointRepository {
 
   /// VPを設定
   Future<void> setPoint(int point) async {
-    final userDatabaseService = ref.read(userDatabaseServiceProvider);
+    final currentFuture = future;
 
-    await userDatabaseService.setTotalVivaPoint(point);
+    ref.read(userDatabaseServiceProvider).setTotalVivaPoint(point);
 
-    _latestPoint = point;
+    // 読み出しの途中であれば、その完了を待ってから上書きする。待たないと、
+    // 後から返ってきた読み出しの結果で、書き込んだ値が消える。
+    await currentFuture.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
 
     if (!ref.mounted) {
       return;

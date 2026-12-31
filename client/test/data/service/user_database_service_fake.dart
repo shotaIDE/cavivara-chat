@@ -24,8 +24,11 @@ class UserDatabaseServiceFake implements UserDatabaseService {
        _earnedBadges = [...earnedBadges],
        _supportHistories = [...supportHistories];
 
-  /// 累計VP。
+  /// アプリで獲得した累計VP。
   int totalVivaPoint;
+
+  /// 端末内から引き継いだVP。
+  int migratedVivaPoint = 0;
 
   final List<DateTime> _loginBonusGrantedDates;
 
@@ -47,37 +50,44 @@ class UserDatabaseServiceFake implements UserDatabaseService {
   int setUpCount = 0;
 
   @override
-  Future<void> setUpCurrentUser({required LocalUserData localData}) async {
+  void setUpCurrentUser({
+    required LocalUserData localData,
+    required bool hasMigratedLocalData,
+  }) {
     setUpCount++;
 
     if (hasMigratedLocalData) {
       return;
     }
 
-    hasMigratedLocalData = true;
+    this.hasMigratedLocalData = true;
     migratedLocalData = localData;
 
-    totalVivaPoint += localData.totalVivaPoint;
-    for (final date in localData.loginBonusGrantedDates) {
-      await addLoginBonusGrantedDate(date);
+    // 引き継いだ分は絶対値で持たせる。繰り返し適用しても結果が変わらない。
+    migratedVivaPoint = localData.totalVivaPoint;
+    localData.loginBonusGrantedDates.forEach(addLoginBonusGrantedDate);
+    localData.earnedBadges.forEach(addEarnedBadge);
+    for (final history in localData.supportHistories) {
+      if (!_supportHistories.contains(history)) {
+        _supportHistories.add(history);
+      }
     }
-    for (final badge in localData.earnedBadges) {
-      await addEarnedBadge(badge);
-    }
-    _supportHistories.addAll(localData.supportHistories);
   }
 
   @override
-  Future<int> getTotalVivaPoint() async => totalVivaPoint;
+  Future<int> getTotalVivaPoint() async => totalVivaPoint + migratedVivaPoint;
 
   @override
-  Future<void> addTotalVivaPoint(int delta) async {
+  Future<int?> addTotalVivaPoint(int delta) async {
     totalVivaPoint += delta;
+
+    return totalVivaPoint + migratedVivaPoint;
   }
 
   @override
-  Future<void> setTotalVivaPoint(int point) async {
+  void setTotalVivaPoint(int point) {
     totalVivaPoint = point;
+    migratedVivaPoint = 0;
   }
 
   @override
@@ -85,7 +95,7 @@ class UserDatabaseServiceFake implements UserDatabaseService {
       List.unmodifiable(_loginBonusGrantedDates);
 
   @override
-  Future<void> addLoginBonusGrantedDate(DateTime date) async {
+  void addLoginBonusGrantedDate(DateTime date) {
     final dateOnly = _toDateOnly(date);
     if (_loginBonusGrantedDates.contains(dateOnly)) {
       return;
@@ -95,7 +105,7 @@ class UserDatabaseServiceFake implements UserDatabaseService {
   }
 
   @override
-  Future<void> clearLoginBonusGrantedDates() async {
+  void clearLoginBonusGrantedDates() {
     _loginBonusGrantedDates.clear();
   }
 
@@ -104,7 +114,7 @@ class UserDatabaseServiceFake implements UserDatabaseService {
       _sortedByNewest(_earnedBadges, (badge) => badge.earnedAt);
 
   @override
-  Future<void> addEarnedBadge(EarnedBadge badge) async {
+  void addEarnedBadge(EarnedBadge badge) {
     _earnedBadges
       ..removeWhere((earned) => earned.badge == badge.badge)
       ..add(badge);
@@ -120,7 +130,7 @@ class UserDatabaseServiceFake implements UserDatabaseService {
       _sortedByNewest(_supportHistories, (history) => history.timestamp);
 
   @override
-  Future<void> addSupportHistory(SupportHistory history) async {
+  void addSupportHistory(SupportHistory history) {
     _supportHistories.add(history);
   }
 

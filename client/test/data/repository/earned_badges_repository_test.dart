@@ -131,7 +131,15 @@ void main() {
           ),
         );
 
-        // 蓄積先ではバッジごとに1件に保たれる。読み直すと1件になる。
+        // 蓄積先ではバッジごとに1件に保たれる。読み直すまでの間も一覧に重なって
+        // 見えないよう、画面に出している一覧でも1件になる。
+        final badges = await container.read(
+          earnedBadgesRepositoryProvider.future,
+        );
+
+        expect(badges.length, 1);
+        expect(badges.first.earnedAt, DateTime(2026, 6, 27, 12));
+
         final newContainer = createContainer();
         addTearDown(newContainer.dispose);
 
