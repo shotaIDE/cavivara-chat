@@ -366,21 +366,15 @@ class UserDatabaseService {
       ...localData.supportHistories.mapIndexed(
         (index, history) =>
             (WriteBatch batch) => batch.set(
-              supportHistories.doc('$_migratedSupportHistoryIdPrefix$index'),
+              supportHistories.doc(
+                '$_migratedSupportHistoryIdPrefix$importId-$index',
+              ),
               _buildSupportHistoryData(history),
             ),
       ),
       (batch) => batch.set(document, <String, dynamic>{
         ..._buildProfileData(profile),
-        _createdAtFieldName: Timestamp.fromDate(
-          firebase_auth
-                  .FirebaseAuth
-                  .instance
-                  .currentUser!
-                  .metadata
-                  .creationTime ??
-              DateTime.now(),
-        ),
+        _createdAtFieldName: Timestamp.fromDate(createdAt),
         _localDataMigratedAtFieldName: FieldValue.serverTimestamp(),
         if (localData.totalVivaPoint != 0)
           _migratedVivaPointsFieldName: <String, dynamic>{
