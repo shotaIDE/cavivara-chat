@@ -61,5 +61,10 @@ module "firestore" {
   google_project_location = var.google_project_location
   rules_file_path         = "../../firestore.rules"
 
+  # ユーザーごとの情報を蓄積しており、失うと復元できない。
+  # 本番環境に限り、削除保護とバックアップを有効にする。
+  enable_delete_protection = true
+  enable_backup            = true
+
   depends_on = [module.firebase]
 }

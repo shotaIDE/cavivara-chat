@@ -5,25 +5,27 @@ import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:house_worker/ui/feature/code_scanner/code_scanner_presenter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import '../../../data/service/user_database_service_fake.dart';
 
 void main() {
   group('CodeScannerPresenter', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
+      // ユーザーの情報の蓄積先は Firebase の初期化を必要とするため、単体テストでは
+      // 記憶上の偽物に差し替える。
+      userDatabaseService = UserDatabaseServiceFake();
       // Remote Config は Firebase の初期化を必要とするため、単体テストでは
       // 値を上書きする。ここでは称号を獲得できる状態とし、獲得できない場合は
       // テストケース側で別のコンテナーを用意する。
       container = ProviderContainer(
         overrides: [
           enablePlectrumConcertVol11BadgeProvider.overrideWith((_) => true),
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
         ],
       );
     });
@@ -96,6 +98,7 @@ void main() {
       final disabledContainer = ProviderContainer(
         overrides: [
           enablePlectrumConcertVol11BadgeProvider.overrideWith((_) => false),
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
         ],
       );
       addTearDown(disabledContainer.dispose);
@@ -121,6 +124,7 @@ void main() {
       final disabledContainer = ProviderContainer(
         overrides: [
           enablePlectrumConcertVol11BadgeProvider.overrideWith((_) => false),
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
         ],
       );
       addTearDown(disabledContainer.dispose);

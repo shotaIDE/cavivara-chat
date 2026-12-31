@@ -18,6 +18,7 @@ import 'package:house_worker/data/service/cavivara_profile_service.dart';
 import 'package:house_worker/data/service/initial_chat_suggestions_config_service.dart';
 import 'package:house_worker/data/service/preference_service.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:house_worker/ui/component/heads_up_notification_presenter.dart';
 import 'package:house_worker/ui/feature/home/home_presenter.dart';
 import 'package:mocktail/mocktail.dart';
@@ -25,11 +26,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../../data/service/user_database_service_fake.dart';
+
 class MockAiChatService extends Mock implements AiChatService {}
 
 class MockPreferenceService extends Mock implements PreferenceService {}
 
+/// ユーザーの情報の蓄積先。
+///
+/// Firestore は Firebase の初期化を必要とするため、単体テストでは記憶上の偽物に
+/// 差し替える。テストごとに作り直す。
+late UserDatabaseServiceFake userDatabaseService;
+
 void main() {
+  setUp(() {
+    userDatabaseService = UserDatabaseServiceFake();
+  });
+
   setUpAll(() {
     // Register fallback values for mocktail matchers
     registerFallbackValue(PreferenceKey.skipClearChatConfirmation);
@@ -81,6 +94,7 @@ void main() {
 
       container = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
           preferenceServiceProvider.overrideWith(
             (ref) => mockPreferenceService,
@@ -500,7 +514,11 @@ void main() {
     late ProviderContainer container;
 
     setUp(() {
-      container = ProviderContainer();
+      container = ProviderContainer(
+        overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+        ],
+      );
     });
 
     tearDown(() {
@@ -598,6 +616,7 @@ void main() {
 
         container = ProviderContainer(
           overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
             aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
             preferenceServiceProvider.overrideWith(
               (ref) => mockPreferenceService,
@@ -783,6 +802,7 @@ void main() {
     ProviderContainer createContainer(InitialChatSuggestionsConfig config) {
       final container = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           initialChatSuggestionsConfigProvider.overrideWithValue(config),
         ],
       );
@@ -857,7 +877,11 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
-      container = ProviderContainer();
+      container = ProviderContainer(
+        overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+        ],
+      );
     });
 
     tearDown(() {
@@ -897,7 +921,11 @@ void main() {
             );
 
         // 別のコンテナで確認（同一コンテナではキャッシュされるため）
-        final container2 = ProviderContainer();
+        final container2 = ProviderContainer(
+          overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+          ],
+        );
         addTearDown(container2.dispose);
 
         final earnedBadge = await container2.read(
@@ -920,7 +948,11 @@ void main() {
             );
 
         // 別のコンテナで awardFirstLaunchBadgeProvider を呼び出す
-        final container2 = ProviderContainer();
+        final container2 = ProviderContainer(
+          overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+          ],
+        );
         addTearDown(container2.dispose);
 
         await container2.read(awardFirstLaunchBadgeProvider.future);
@@ -943,6 +975,7 @@ void main() {
 
       container = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
           cavivaraProfileProvider.overrideWith(
             (ref) => const CavivaraProfile(
@@ -992,6 +1025,7 @@ void main() {
     ProviderContainer createContainer({required bool isYearEndEvent}) {
       return ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           yearEndEventStage2026To2027Provider.overrideWith(
             (_) => isYearEndEvent ? YearEndEventStage.yearEnd : null,
           ),
@@ -1114,6 +1148,9 @@ void main() {
       container =
           ProviderContainer(
               overrides: [
+                userDatabaseServiceProvider.overrideWithValue(
+                  userDatabaseService,
+                ),
                 aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
                 cavivaraProfileProvider.overrideWith(
                   (ref) => const CavivaraProfile(
@@ -1201,6 +1238,7 @@ void main() {
     test('開催期間外は送信してもバッジが付与されないこと', () async {
       final offContainer = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           aiChatServiceProvider.overrideWith((ref) => mockAiChatService),
           cavivaraProfileProvider.overrideWith(
             (ref) => const CavivaraProfile(

@@ -1,10 +1,23 @@
 enum PreferenceKey {
   skipClearChatConfirmation,
   hasEverSentMessage,
+
+  /// 累計VP (Firestore に移す前の版が書き込んだもの)
+  ///
+  /// 蓄積先は Firestore に移っており、いまは書き込まない。初回の引き継ぎ元として
+  /// 読み出すだけである。引き継いだ後も控えとして残す。
+  /// [supportHistoryList]、[loginBonusGrantedDates]、[earnedBadgeList] も同じ。
   totalVivaPoint,
+
+  /// 応援履歴 (Firestore に移す前の版が書き込んだもの)
   supportHistoryList,
+
+  /// ログインボーナスの付与日 (Firestore に移す前の版が書き込んだもの)
   loginBonusGrantedDates,
+
+  /// 獲得済みバッジ (Firestore に移す前の版が書き込んだもの)
   earnedBadgeList,
+
   chatModeSelection,
   feedbackEmail,
 

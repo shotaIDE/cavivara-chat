@@ -1,20 +1,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
+
+import '../service/user_database_service_fake.dart';
 
 void main() {
   group('VivaPointRepository', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
+    /// 蓄積先を共有したまま、新しいコンテナを作る。
+    ///
+    /// アプリを立ち上げ直したときのように、保存済みの値から読み直せることを
+    /// 確かめるために使う。
+    ProviderContainer createContainer() {
+      return ProviderContainer(
+        overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+        ],
+      );
+    }
+
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      container = ProviderContainer();
+      userDatabaseService = UserDatabaseServiceFake();
+      container = createContainer();
     });
 
     tearDown(() {
@@ -22,7 +32,7 @@ void main() {
     });
 
     group('初期状態', () {
-      test('永続化データがない場合は0が返されること', () async {
+      test('蓄積データがない場合は0が返されること', () async {
         final vivaPoint = await container.read(
           vivaPointRepositoryProvider.future,
         );
@@ -30,16 +40,10 @@ void main() {
         expect(vivaPoint, equals(0));
       });
 
-      test('永続化データが存在する場合は永続化された値で初期化されること', () async {
+      test('蓄積データが存在する場合は蓄積された値で初期化されること', () async {
         container.dispose();
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.totalVivaPoint.name: 10,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.totalVivaPoint.name: 10,
-            });
-        container = ProviderContainer();
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 10);
+        container = createContainer();
 
         final vivaPoint = await container.read(
           vivaPointRepositoryProvider.future,
@@ -95,12 +99,12 @@ void main() {
         expect(vivaPoint, equals(75));
       });
 
-      test('VPが設定されて永続化されること', () async {
+      test('VPが設定されて蓄積されること', () async {
         await container
             .read(vivaPointRepositoryProvider.notifier)
             .setPoint(200);
 
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
         final vivaPoint = await newContainer.read(
           vivaPointRepositoryProvider.future,
@@ -111,14 +115,8 @@ void main() {
 
       test('既存のVPを上書きできること', () async {
         container.dispose();
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.totalVivaPoint.name: 100,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.totalVivaPoint.name: 100,
-            });
-        container = ProviderContainer();
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 100);
+        container = createContainer();
 
         final notifier = container.read(
           vivaPointRepositoryProvider.notifier,
@@ -156,16 +154,30 @@ void main() {
         expect(vivaPoint, equals(105));
       });
 
-      test('加算が永続化されること', () async {
+      test('加算が蓄積されること', () async {
         await container.read(vivaPointRepositoryProvider.notifier).addPoint(50);
 
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
         final vivaPoint = await newContainer.read(
           vivaPointRepositoryProvider.future,
         );
 
         expect(vivaPoint, equals(50));
+      });
+
+      test('別の端末で加算された分も含めて蓄積されること', () async {
+        final notifier = container.read(
+          vivaPointRepositoryProvider.notifier,
+        );
+
+        // 画面に出ている値をもとに上書きすると、その間に別の経路で加算された分が
+        // 失われる。加算は追記で行うため、読み出していない分も残る。
+        await notifier.addPoint(10);
+        await userDatabaseService.addTotalVivaPoint(5);
+        await notifier.addPoint(10);
+
+        expect(userDatabaseService.totalVivaPoint, equals(25));
       });
     });
 
@@ -184,7 +196,7 @@ void main() {
         expect(vivaPoint, equals(0));
       });
 
-      test('リセットが永続化されること', () async {
+      test('リセットが蓄積されること', () async {
         final notifier = container.read(
           vivaPointRepositoryProvider.notifier,
         );
@@ -192,7 +204,7 @@ void main() {
         await notifier.setPoint(100);
         await notifier.reset();
 
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
         final vivaPoint = await newContainer.read(
           vivaPointRepositoryProvider.future,

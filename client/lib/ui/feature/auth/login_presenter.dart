@@ -1,3 +1,4 @@
+import 'package:house_worker/data/repository/user_data_repository.dart';
 import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/ui/root_presenter.dart';
 import 'package:logging/logging.dart';
@@ -26,6 +27,8 @@ class StartResult extends _$StartResult {
       'Google sign-in successful. User ID = $userId, new user = $isNewUser',
     );
 
+    await setUpUserData(ref);
+
     await ref.read(currentAppSessionProvider.notifier).signIn(userId: userId);
   }
 
@@ -41,6 +44,8 @@ class StartResult extends _$StartResult {
       'Apple sign-in successful. User ID = $userId, new user = $isNewUser',
     );
 
+    await setUpUserData(ref);
+
     await ref.read(currentAppSessionProvider.notifier).signIn(userId: userId);
   }
 
@@ -49,5 +54,9 @@ class StartResult extends _$StartResult {
 
     final authService = ref.read(authServiceProvider);
     await authService.signInAnonymously();
+
+    // ユーザーの情報は Firestore に蓄積する。ホーム画面で読み書きが始まる前に
+    // 文書を用意しておく。
+    await setUpUserData(ref);
   }
 }

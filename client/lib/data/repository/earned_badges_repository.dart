@@ -1,8 +1,5 @@
-import 'dart:convert';
-
 import 'package:house_worker/data/model/earned_badge.dart';
-import 'package:house_worker/data/model/preference_key.dart';
-import 'package:house_worker/data/service/preference_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'earned_badges_repository.g.dart';
@@ -12,27 +9,17 @@ part 'earned_badges_repository.g.dart';
 class EarnedBadgesRepository extends _$EarnedBadgesRepository {
   /// 直近の追加処理。
   ///
-  /// 追加は一覧の読み出しと書き込みに分かれるため、複数の追加が同時に走ると、
-  /// 同じ一覧を読んだ追加同士で片方のバッジが失われる。VPは失われないため、
-  /// 消えたバッジを獲得し直すとVPが重複して加算される。二次元コードの読み取りと
-  /// イベントの付与のように、別々の契機から同時に追加されうるため直列化する。
+  /// Firestore 側はバッジごとに文書を分けており、同時に追加しても失われない。
+  /// 一方、画面に出している一覧は、追加前の一覧に足して求めるため、同時に走ると
+  /// 片方のバッジが一覧から抜け落ちる。二次元コードの読み取りとイベントの付与の
+  /// ように、別々の契機から同時に追加されうるため直列化する。
   Future<void> _lastAdd = Future<void>.value();
 
   @override
-  Future<List<EarnedBadge>> build() async {
-    final preferenceService = ref.read(preferenceServiceProvider);
-    final jsonString = await preferenceService.getString(
-      PreferenceKey.earnedBadgeList,
-    );
+  Future<List<EarnedBadge>> build() {
+    final userDatabaseService = ref.read(userDatabaseServiceProvider);
 
-    if (jsonString == null || jsonString.isEmpty) {
-      return [];
-    }
-
-    final jsonList = jsonDecode(jsonString) as List<dynamic>;
-    return jsonList
-        .map((json) => EarnedBadge.fromJson(json as Map<String, dynamic>))
-        .toList();
+    return userDatabaseService.getEarnedBadges();
   }
 
   /// バッジを追加する（最新が先頭）
@@ -40,7 +27,17 @@ class EarnedBadgesRepository extends _$EarnedBadgesRepository {
   /// 同時に呼び出された場合でも、直前の追加の完了を待ってから実行することで、
   /// いずれのバッジも失われないようにする。
   Future<void> add(EarnedBadge badge) {
-    final addFuture = _addAfter(_lastAdd, badge);
+    // await をまたいで ref を使うと、その間にこのプロバイダーが破棄されて ref が
+    // 無効化される場合がある。そのため、ref への参照は await より前に済ませる。
+    final userDatabaseService = ref.read(userDatabaseServiceProvider);
+    final currentFuture = future;
+
+    final addFuture = _addAfter(
+      _lastAdd,
+      badge,
+      userDatabaseService: userDatabaseService,
+      currentFuture: currentFuture,
+    );
 
     // 追加に失敗しても後続の追加を止めないよう、エラーを握った Future を次の
     // 待ち対象にする。呼び出し元には元の Future を返し、失敗は伝わるようにする。
@@ -52,37 +49,37 @@ class EarnedBadgesRepository extends _$EarnedBadgesRepository {
     return addFuture;
   }
 
-  Future<void> _addAfter(Future<void> previous, EarnedBadge badge) async {
+  /// 獲得済みバッジの一覧をリセットする (デバッグ用)
+  Future<void> resetForDebug() async {
+    final userDatabaseService = ref.read(userDatabaseServiceProvider);
+
+    await userDatabaseService.clearEarnedBadges();
+
+    if (!ref.mounted) {
+      return;
+    }
+
+    state = const AsyncValue.data(<EarnedBadge>[]);
+  }
+
+  Future<void> _addAfter(
+    Future<void> previous,
+    EarnedBadge badge, {
+    required UserDatabaseService userDatabaseService,
+    required Future<List<EarnedBadge>> currentFuture,
+  }) async {
     await previous;
 
-    final preferenceService = ref.read(preferenceServiceProvider);
-    final current = await future;
+    final current = ref.mounted ? await future : await currentFuture;
+
+    await userDatabaseService.addEarnedBadge(badge);
 
     final updated = [badge, ...current];
-
-    final jsonList = updated.map((b) => b.toJson()).toList();
-    final jsonString = jsonEncode(jsonList);
-
-    await preferenceService.setString(
-      PreferenceKey.earnedBadgeList,
-      value: jsonString,
-    );
 
     if (!ref.mounted) {
       return;
     }
 
     state = AsyncValue.data(updated);
-  }
-
-  /// 獲得済みバッジの一覧をリセットする (デバッグ用)
-  Future<void> resetForDebug() async {
-    final preferenceService = ref.read(preferenceServiceProvider);
-    await preferenceService.remove(PreferenceKey.earnedBadgeList);
-
-    if (!ref.mounted) {
-      return;
-    }
-    state = const AsyncValue.data(<EarnedBadge>[]);
   }
 }
