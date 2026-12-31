@@ -27,8 +27,8 @@ class UserDatabaseServiceFake implements UserDatabaseService {
   /// アプリで獲得した累計VP。
   int totalVivaPoint;
 
-  /// 端末内から引き継いだVP。
-  int migratedVivaPoint = 0;
+  /// 端末内から引き継いだVP。引き継ぎ元ごとに分けて持つ。
+  final Map<String, int> migratedVivaPoints = <String, int>{};
 
   final List<DateTime> _loginBonusGrantedDates;
 
@@ -46,25 +46,42 @@ class UserDatabaseServiceFake implements UserDatabaseService {
   /// 引き継ぎが行われなかった場合は null のままとなる。
   LocalUserData? migratedLocalData;
 
+  /// 引き継ぎで渡された引き継ぎ元の識別子。
+  String? migratedImportId;
+
+  /// 引き継ぎの書き込みを受け入れるか否か。
+  ///
+  /// 書き込みが拒まれた場合の振る舞いを確かめるために差し替える。
+  bool acceptsMigration = true;
+
   /// 引き継ぎを試した回数。
   int setUpCount = 0;
 
   @override
-  void setUpCurrentUser({
+  Future<bool> setUpCurrentUser({
     required LocalUserData localData,
     required bool hasMigratedLocalData,
-  }) {
+    required String importId,
+  }) async {
     setUpCount++;
 
     if (hasMigratedLocalData) {
-      return;
+      return true;
+    }
+
+    if (!acceptsMigration) {
+      return false;
     }
 
     this.hasMigratedLocalData = true;
     migratedLocalData = localData;
+    migratedImportId = importId;
 
-    // 引き継いだ分は絶対値で持たせる。繰り返し適用しても結果が変わらない。
-    migratedVivaPoint = localData.totalVivaPoint;
+    // 引き継いだ分は引き継ぎ元ごとに絶対値で持たせる。繰り返し適用しても
+    // 結果が変わらない。
+    if (localData.totalVivaPoint != 0) {
+      migratedVivaPoints[importId] = localData.totalVivaPoint;
+    }
     localData.loginBonusGrantedDates.forEach(addLoginBonusGrantedDate);
     localData.earnedBadges.forEach(addEarnedBadge);
     for (final history in localData.supportHistories) {
@@ -72,23 +89,29 @@ class UserDatabaseServiceFake implements UserDatabaseService {
         _supportHistories.add(history);
       }
     }
+
+    return true;
   }
 
   @override
-  Future<int> getTotalVivaPoint() async => totalVivaPoint + migratedVivaPoint;
+  Future<int> getTotalVivaPoint() async => _totalVivaPointIncludingMigrated;
 
   @override
   Future<int?> addTotalVivaPoint(int delta) async {
     totalVivaPoint += delta;
 
-    return totalVivaPoint + migratedVivaPoint;
+    return _totalVivaPointIncludingMigrated;
   }
 
   @override
   void setTotalVivaPoint(int point) {
     totalVivaPoint = point;
-    migratedVivaPoint = 0;
+    migratedVivaPoints.clear();
   }
+
+  int get _totalVivaPointIncludingMigrated =>
+      totalVivaPoint +
+      migratedVivaPoints.values.fold<int>(0, (total, point) => total + point);
 
   @override
   Future<List<DateTime>> getLoginBonusGrantedDates() async =>

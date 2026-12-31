@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:house_worker/data/model/earned_badge.dart';
 import 'package:house_worker/data/model/local_user_data.dart';
@@ -13,6 +15,12 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'user_data_repository.g.dart';
 
 final _logger = Logger('UserDataRepository');
+
+/// 引き継ぎ元の識別子に使う文字。
+const _importIdCharacters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+/// 引き継ぎ元の識別子の長さ。
+const _importIdLength = 12;
 
 @riverpod
 UserDataRepository userDataRepository(Ref ref) {
@@ -83,17 +91,76 @@ class UserDataRepository {
     final localData = hasMigrated
         ? const LocalUserData()
         : await _readLocalUserData();
+    final importId = hasMigrated ? '' : await _readImportId();
 
-    _userDatabaseService.setUpCurrentUser(
+    final accepted = _userDatabaseService.setUpCurrentUser(
       localData: localData,
       hasMigratedLocalData: hasMigrated,
+      importId: importId,
     );
 
     if (hasMigrated) {
       return;
     }
 
-    await _markLocalDataAsMigrated();
+    // 引き継ぎがサーバーに受け入れられてから記録する。積んだ時点で記録すると、
+    // 書き込みが拒まれた場合に、次回以降も引き継がれないまま終わってしまう。
+    //
+    // 受け入れられるのを待たずに返す。通信できない場合、書き込みは端末内に
+    // 溜められ、回復した時点で反映される。それまで起動やサインインを待たせない。
+    unawaited(
+      accepted.then((accepted) async {
+        if (!accepted) {
+          return;
+        }
+
+        await _markLocalDataAsMigrated();
+      }),
+    );
+  }
+
+  /// 引き継ぎ元の識別子を読み出す。まだなければ作って記録する。
+  ///
+  /// 同じアカウントを複数の端末で使った場合に、それぞれの端末から引き継いだ
+  /// 内容が混ざらないようにするために使う。一度決めたら変えない。やり直しの際に
+  /// 同じ文書へ書き込むためである。
+  ///
+  /// 記録できなかった場合は、その場限りの識別子で引き継ぐ。次回やり直すと別の
+  /// 識別子になるが、引き継ぎ済みとして記録されていなければ、取りこぼすよりは
+  /// 重なって残るほうがよい。
+  Future<String> _readImportId() async {
+    try {
+      final storedImportId = await _preferenceService.getString(
+        PreferenceKey.localUserDataImportId,
+      );
+      if (storedImportId != null && storedImportId.isNotEmpty) {
+        return storedImportId;
+      }
+    } on Object catch (e) {
+      _logger.warning('引き継ぎ元の識別子を読み出せませんでした', e);
+    }
+
+    final importId = _generateImportId();
+
+    try {
+      await _preferenceService.setString(
+        PreferenceKey.localUserDataImportId,
+        value: importId,
+      );
+    } on Object catch (e) {
+      _logger.warning('引き継ぎ元の識別子を記録できませんでした', e);
+    }
+
+    return importId;
+  }
+
+  String _generateImportId() {
+    final random = Random();
+
+    return List.generate(
+      _importIdLength,
+      (_) => _importIdCharacters[random.nextInt(_importIdCharacters.length)],
+    ).join();
   }
 
   /// この端末のデータを引き継ぎ済みか否かを読み出す。
@@ -106,7 +173,7 @@ class UserDataRepository {
             PreferenceKey.localUserDataMigrated,
           ) ??
           false;
-    } on Exception catch (e) {
+    } on Object catch (e) {
       _logger.warning('端末内のデータを引き継ぎ済みか否かを読み出せませんでした', e);
 
       return false;
@@ -122,7 +189,7 @@ class UserDataRepository {
         PreferenceKey.localUserDataMigrated,
         value: true,
       );
-    } on Exception catch (e) {
+    } on Object catch (e) {
       _logger.warning('端末内のデータの引き継ぎを記録できませんでした', e);
     }
   }
@@ -131,6 +198,9 @@ class UserDataRepository {
   ///
   /// Firestore に移す前の版が書き込んだ形式で読む。読めないものは、引き継げる
   /// ものだけでも引き継げるよう、その項目だけ諦める。
+  ///
+  /// 期待と違う型の値が保存されていると、`SharedPreferences` は [TypeError] の
+  /// ように [Exception] ではない形で失敗する。そのため、捕捉は [Object] で行う。
   Future<LocalUserData> _readLocalUserData() async {
     return LocalUserData(
       totalVivaPoint: await _readTotalVivaPoint(),
@@ -143,7 +213,7 @@ class UserDataRepository {
   Future<int> _readTotalVivaPoint() async {
     try {
       return await _preferenceService.getInt(PreferenceKey.totalVivaPoint) ?? 0;
-    } on Exception catch (e) {
+    } on Object catch (e) {
       _logger.warning('端末内の累計VPを読み出せませんでした', e);
 
       return 0;
@@ -163,7 +233,7 @@ class UserDataRepository {
           .map(DateTime.tryParse)
           .whereType<DateTime>()
           .toList(growable: false);
-    } on Exception catch (e) {
+    } on Object catch (e) {
       _logger.warning('端末内のログインボーナスの付与日を読み出せませんでした', e);
 
       return const [];

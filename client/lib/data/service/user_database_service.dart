@@ -25,7 +25,7 @@ const _updatedAtFieldName = 'updatedAt';
 const _signInMethodFieldName = 'signInMethod';
 const _displayNameFieldName = 'displayName';
 const _totalVivaPointFieldName = 'totalVivaPoint';
-const _migratedVivaPointFieldName = 'migratedVivaPoint';
+const _migratedVivaPointsFieldName = 'migratedVivaPoints';
 const _loginBonusGrantedDatesFieldName = 'loginBonusGrantedDates';
 const _localDataMigratedAtFieldName = 'localDataMigratedAt';
 const _earnedAtFieldName = 'earnedAt';
@@ -36,8 +36,10 @@ const _totalVivaPointAfterFieldName = 'totalVivaPointAfter';
 
 /// 端末内から引き継いだ応援履歴に付ける文書ID の接頭辞。
 ///
-/// 引き継ぎをやり直しても同じ文書に書き込まれるよう、自動採番ではなく順番から
-/// 決まるID を使う。
+/// 引き継ぎをやり直しても同じ文書に書き込まれるよう、自動採番ではなく引き継ぎ元と
+/// 並び順から決まるID を使う。引き継ぎ元の識別子を含めるのは、同じアカウントを
+/// 複数の端末で使った場合に、後から引き継いだ端末が先の端末の履歴を上書きして
+/// しまわないようにするためである。
 const _migratedSupportHistoryIdPrefix = 'local-';
 
 /// 1回の一括書き込みに含める書き込みの数の上限。
@@ -96,12 +98,18 @@ class UserDatabaseService {
   /// 旧データを持つ端末を使っても引き継がれなくなる。
   ///
   /// 引き継ぎの書き込みは、繰り返し適用しても結果が変わらない形で行う。
-  /// 端末内から引き継いだVPは [_migratedVivaPointFieldName] に絶対値で持たせ、
-  /// アプリで獲得したVPとは分けている。加算で書くと、やり直したときに二重に
-  /// 積まれてしまうためである。
-  void setUpCurrentUser({
+  /// 端末内から引き継いだVPは [_migratedVivaPointsFieldName] に、引き継ぎ元ごとに
+  /// 絶対値で持たせ、アプリで獲得したVPとは分けている。加算で書くと、やり直した
+  /// ときに二重に積まれてしまうためである。
+  ///
+  /// 引き継ぎの書き込みがサーバーに受け入れられたか否かを返す。呼び出し元は、
+  /// 受け入れられた場合にのみ引き継ぎ済みとして記録する。積んだ時点で記録すると、
+  /// 書き込みが拒まれた場合に、次回以降も引き継がれないまま終わってしまう。
+  /// 待たずに返したい場合は、返された Future を待たなければよい。
+  Future<bool> setUpCurrentUser({
     required LocalUserData localData,
     required bool hasMigratedLocalData,
+    required String importId,
   }) {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -117,16 +125,17 @@ class UserDatabaseService {
         description: 'プロフィールの書き込み',
       );
 
-      return;
+      return Future.value(true);
     }
 
     // 文書を作った日時は、アカウントが作られた日時をそのまま使う。読み出しを
     // 挟まずに決められ、同じアカウントを別の端末で使っても同じ値になる。
-    _migrateLocalData(
+    return _migrateLocalData(
       document,
       profile: profile,
       createdAt: user.metadata.creationTime ?? DateTime.now(),
       localData: localData,
+      importId: importId,
     );
   }
 
@@ -161,12 +170,12 @@ class UserDatabaseService {
 
   /// 累計VPを指定の値にする。
   ///
-  /// 端末内から引き継いだ分も含めて指定の値になるよう、引き継いだ分は 0 にする。
+  /// 端末内から引き継いだ分も含めて指定の値になるよう、引き継いだ分は消す。
   void setTotalVivaPoint(int point) {
     _queueWrite(
       _currentUserDocument.set(<String, dynamic>{
         _totalVivaPointFieldName: point,
-        _migratedVivaPointFieldName: 0,
+        _migratedVivaPointsFieldName: FieldValue.delete(),
         _updatedAtFieldName: FieldValue.serverTimestamp(),
       }, SetOptions(merge: true)),
       description: 'VPの設定',
@@ -336,12 +345,13 @@ class UserDatabaseService {
   /// - ログインボーナスの付与日: `arrayUnion` で重複を取り除く
   /// - 獲得済みバッジ: バッジの名前を文書ID とする
   /// - 応援履歴: 並び順から決まる文書ID とする
-  void _migrateLocalData(
+  Future<bool> _migrateLocalData(
     DocumentReference<Map<String, dynamic>> document, {
     required UserProfile profile,
     required DateTime createdAt,
     required LocalUserData localData,
-  }) {
+    required String importId,
+  }) async {
     final earnedBadges = document.collection(_earnedBadgesCollectionName);
     final supportHistories = document.collection(
       _supportHistoriesCollectionName,
@@ -372,7 +382,10 @@ class UserDatabaseService {
               DateTime.now(),
         ),
         _localDataMigratedAtFieldName: FieldValue.serverTimestamp(),
-        _migratedVivaPointFieldName: localData.totalVivaPoint,
+        if (localData.totalVivaPoint != 0)
+          _migratedVivaPointsFieldName: <String, dynamic>{
+            importId: localData.totalVivaPoint,
+          },
         if (localData.loginBonusGrantedDates.isNotEmpty)
           _loginBonusGrantedDatesFieldName: FieldValue.arrayUnion(
             localData.loginBonusGrantedDates
@@ -382,28 +395,40 @@ class UserDatabaseService {
       }, SetOptions(merge: true)),
     ];
 
+    final commits = <Future<void>>[];
     for (final chunk in writes.slices(_maxWritesPerBatch)) {
       final batch = FirebaseFirestore.instance.batch();
       for (final write in chunk) {
         write(batch);
       }
 
-      _queueWrite(batch.commit(), description: '端末内のデータの引き継ぎ');
+      commits.add(batch.commit());
     }
 
     if (localData.isEmpty) {
       _logger.info('Created the user document.');
-
-      return;
+    } else {
+      _logger.info(
+        'Migrating the local data to the user document. '
+        'import ID = $importId, '
+        'viva point = ${localData.totalVivaPoint}, '
+        'badges = ${localData.earnedBadges.length}, '
+        'support histories = ${localData.supportHistories.length}, '
+        'login bonus dates = ${localData.loginBonusGrantedDates.length}',
+      );
     }
 
-    _logger.info(
-      'Migrated the local data to the user document. '
-      'viva point = ${localData.totalVivaPoint}, '
-      'badges = ${localData.earnedBadges.length}, '
-      'support histories = ${localData.supportHistories.length}, '
-      'login bonus dates = ${localData.loginBonusGrantedDates.length}',
-    );
+    try {
+      await Future.wait(commits);
+    } on Object catch (e, stack) {
+      _logger.warning('端末内のデータの引き継ぎに失敗しました', e);
+
+      unawaited(_errorReportService.recordError(e, stack));
+
+      return false;
+    }
+
+    return true;
   }
 
   Map<String, dynamic> _buildProfileData(UserProfile profile) {
@@ -439,12 +464,20 @@ class UserDatabaseService {
 
   /// 累計VPを求める。
   ///
-  /// アプリで獲得した分と、端末内から引き継いだ分の合計である。
+  /// アプリで獲得した分と、端末内から引き継いだ分の合計である。引き継いだ分は
+  /// 引き継ぎ元ごとに分けて持っているため、すべて足し合わせる。
   int _toTotalVivaPoint(Map<String, dynamic>? data) {
     final earned = (data?[_totalVivaPointFieldName] as num?)?.toInt() ?? 0;
-    final migrated = (data?[_migratedVivaPointFieldName] as num?)?.toInt() ?? 0;
 
-    return earned + migrated;
+    final migrated = data?[_migratedVivaPointsFieldName];
+    if (migrated is! Map) {
+      return earned;
+    }
+
+    return migrated.values.whereType<num>().fold<int>(
+      earned,
+      (total, point) => total + point.toInt(),
+    );
   }
 
   EarnedBadge? _toEarnedBadge(

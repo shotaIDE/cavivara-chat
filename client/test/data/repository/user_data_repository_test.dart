@@ -15,6 +15,15 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 
 import '../service/user_database_service_fake.dart';
 
+/// 待ち合わせていない処理が終わるまでイベントループを回す。
+///
+/// 引き継ぎ済みの記録は、起動を待たせないよう待ち合わせずに行われる。
+Future<void> _settle() async {
+  for (var i = 0; i < 10; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 void main() {
   group('UserDataRepository', () {
     late UserDatabaseServiceFake userDatabaseService;
@@ -178,6 +187,73 @@ void main() {
         await container.read(userDataRepositoryProvider).setUpCurrentUser();
 
         expect(await userDatabaseService.getEarnedBadges(), equals([badge]));
+      });
+
+      test('引き継ぎが受け入れられるまで、引き継ぎ済みとして記録しないこと', () async {
+        container.dispose();
+        setUpLocalData({PreferenceKey.totalVivaPoint.name: 42});
+        userDatabaseService = UserDatabaseServiceFake()
+          ..acceptsMigration = false;
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+        await _settle();
+
+        // 記録してしまうと、次回以降も引き継がれないまま終わってしまう。
+        expect(
+          await SharedPreferencesAsync().getBool(
+            PreferenceKey.localUserDataMigrated.name,
+          ),
+          isNot(true),
+        );
+      });
+
+      test('引き継ぎが受け入れられたら、引き継ぎ済みとして記録すること', () async {
+        container.dispose();
+        setUpLocalData({PreferenceKey.totalVivaPoint.name: 42});
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+        await _settle();
+
+        expect(
+          await SharedPreferencesAsync().getBool(
+            PreferenceKey.localUserDataMigrated.name,
+          ),
+          isTrue,
+        );
+      });
+
+      test('引き継ぎ元の識別子が、やり直しても変わらないこと', () async {
+        container.dispose();
+        setUpLocalData({PreferenceKey.totalVivaPoint.name: 42});
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+        final firstImportId = userDatabaseService.migratedImportId;
+
+        // 端末ごとに決まる識別子であるため、やり直しても同じ文書へ書き込まれる。
+        container.dispose();
+        userDatabaseService = UserDatabaseServiceFake();
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+
+        expect(firstImportId, isNotNull);
+        expect(userDatabaseService.migratedImportId, firstImportId);
+      });
+
+      test('旧データのない端末が、すでに引き継がれたVPを消さないこと', () async {
+        container.dispose();
+        setUpLocalData({});
+        // 別の端末から引き継がれたVPがある状態にする。
+        userDatabaseService = UserDatabaseServiceFake()
+          ..migratedVivaPoints['other-device'] = 42;
+        container = createContainer();
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+
+        expect(await userDatabaseService.getTotalVivaPoint(), 42);
       });
 
       test('二度呼ばれても、VPが二重に引き継がれないこと', () async {
