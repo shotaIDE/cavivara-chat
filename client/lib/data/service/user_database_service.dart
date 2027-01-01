@@ -80,11 +80,22 @@ UserDatabaseService userDatabaseService(Ref ref) {
 /// そのため、書き込みは端末内の控えに積んだ時点で完了として扱い、サーバーへの
 /// 反映は Firestore に任せる。失敗した場合は記録のみ行う。
 ///
-/// ## 書き込みは繰り返しても結果が変わらない
+/// ## 書き込みは追記で行う
 ///
-/// 書き込みはいずれも、同じ内容を繰り返し適用しても結果の変わらない操作
-/// (`FieldValue.increment`、`FieldValue.arrayUnion`、決まったID への `set`) で
-/// 行う。トランザクションは通信できないと完了しないため使わない。
+/// 書き込みは追記の操作 (`FieldValue.increment`、`FieldValue.arrayUnion`、
+/// 文書の追加) で行う。現在値の読み出しを挟まないため、別々の契機から同時に
+/// 書き込んでも失われない。積んだ書き込みは Firestore が一度だけ反映するため、
+/// 通信の再試行やアプリの再起動をまたいでも二重にはならない。
+///
+/// ## こちらからやり直すのは引き継ぎだけ
+///
+/// こちら側の判断でやり直しうるのは、端末内データの引き継ぎだけである。そのため
+/// 引き継ぎは、繰り返し適用しても結果の変わらない操作だけで組み立てている
+/// (引き継ぎ元ごとの項目への絶対値の `set`、決まった文書ID への `set`、
+/// `arrayUnion`)。`FieldValue.increment` は二度適用すると二重に積まれるため、
+/// 引き継ぎには使わない。
+///
+/// トランザクションは通信できないと完了しないため使わない。
 class UserDatabaseService {
   UserDatabaseService({required this._errorReportService});
   final ErrorReportService _errorReportService;
