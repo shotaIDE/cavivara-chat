@@ -1,18 +1,24 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdminOfHouse(houseId) {
-      return request.auth != null && exists(/databases/$(database)/documents/permissions/$(houseId)/admin/$(request.auth.uid));
+    function isOwnedBy(userId) {
+      return request.auth != null && request.auth.uid == userId;
     }
 
+    // ユーザーごとに蓄積する情報。
+    // 本人以外には見せる必要がないため、読み書きともに本人だけに許す。
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    match /houses/{houseId}/houseWorks/{houseWorkId} {
-      allow read, write: if isAdminOfHouse(houseId);
-    }
-    match /houses/{houseId}/workLogs/{workLogId} {
-      allow read, write: if isAdminOfHouse(houseId);
+      allow read, write: if isOwnedBy(userId);
+
+      // 獲得済みバッジ。文書IDはバッジの名前。
+      match /earnedBadges/{badgeId} {
+        allow read, write: if isOwnedBy(userId);
+      }
+
+      // 応援履歴。
+      match /supportHistories/{supportHistoryId} {
+        allow read, write: if isOwnedBy(userId);
+      }
     }
   }
 }

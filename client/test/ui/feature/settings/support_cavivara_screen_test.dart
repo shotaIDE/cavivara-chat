@@ -1,18 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/model/product_package.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/error_report_service.dart';
 import 'package:house_worker/data/service/in_app_purchase_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:house_worker/ui/component/vp_summary_card.dart';
 import 'package:house_worker/ui/feature/settings/support_cavivara_screen.dart';
 import 'package:house_worker/ui/feature/settings/support_plan_card.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import '../../../data/service/user_database_service_fake.dart';
 
 // モッククラス（購入成功）
 class MockInAppPurchaseService extends InAppPurchaseService {
@@ -40,43 +39,60 @@ class _DummyErrorReportService extends ErrorReportService {
   Future<void> clearUserId() async {}
 }
 
+// ヘルパー関数: 購入まわりをモック化した ProviderContainer を作成
+//
+// ユーザーの情報の蓄積先は Firebase の初期化を必要とするため、記憶上の偽物に
+// 差し替える。
+ProviderContainer createTestContainer({
+  required UserDatabaseServiceFake userDatabaseService,
+  InAppPurchaseService? inAppPurchaseService,
+}) {
+  return ProviderContainer(
+    overrides: [
+      userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+      if (inAppPurchaseService != null)
+        inAppPurchaseServiceProvider.overrideWith(
+          (ref) => inAppPurchaseService,
+        ),
+      // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
+      currentPackagesProvider.overrideWith((ref) {
+        return Future.value([
+          const ProductPackage(
+            identifier: 'test_small',
+            title: 'Small Plan',
+            description: 'Test small plan',
+            priceString: '¥100',
+            plan: SupportPlan.small,
+          ),
+          const ProductPackage(
+            identifier: 'test_medium',
+            title: 'Medium Plan',
+            description: 'Test medium plan',
+            priceString: '¥300',
+            plan: SupportPlan.medium,
+          ),
+          const ProductPackage(
+            identifier: 'test_large',
+            title: 'Large Plan',
+            description: 'Test large plan',
+            priceString: '¥500',
+            plan: SupportPlan.large,
+          ),
+        ]);
+      }),
+    ],
+  );
+}
+
 void main() {
   group('SupportCavivaraScreen', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      container = ProviderContainer(
-        overrides: [
-          // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
-          currentPackagesProvider.overrideWith((ref) {
-            return Future.value([
-              const ProductPackage(
-                identifier: 'test_small',
-                title: 'Small Plan',
-                description: 'Test small plan',
-                priceString: '¥100',
-                plan: SupportPlan.small,
-              ),
-              const ProductPackage(
-                identifier: 'test_medium',
-                title: 'Medium Plan',
-                description: 'Test medium plan',
-                priceString: '¥300',
-                plan: SupportPlan.medium,
-              ),
-              const ProductPackage(
-                identifier: 'test_large',
-                title: 'Large Plan',
-                description: 'Test large plan',
-                priceString: '¥500',
-                plan: SupportPlan.large,
-              ),
-            ]);
-          }),
-        ],
+      userDatabaseService = UserDatabaseServiceFake();
+      container = createTestContainer(
+        userDatabaseService: userDatabaseService,
       );
     });
 
@@ -115,42 +131,9 @@ void main() {
     testWidgets('VP進捗情報が正しく表示されること', (tester) async {
       // Arrange - 50VPを設定
       container.dispose();
-      SharedPreferences.setMockInitialValues({
-        PreferenceKey.totalVivaPoint.name: 50,
-      });
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.withData({
-            PreferenceKey.totalVivaPoint.name: 50,
-          });
-      container = ProviderContainer(
-        overrides: [
-          // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
-          currentPackagesProvider.overrideWith((ref) {
-            return Future.value([
-              const ProductPackage(
-                identifier: 'test_small',
-                title: 'Small Plan',
-                description: 'Test small plan',
-                priceString: '¥100',
-                plan: SupportPlan.small,
-              ),
-              const ProductPackage(
-                identifier: 'test_medium',
-                title: 'Medium Plan',
-                description: 'Test medium plan',
-                priceString: '¥300',
-                plan: SupportPlan.medium,
-              ),
-              const ProductPackage(
-                identifier: 'test_large',
-                title: 'Large Plan',
-                description: 'Test large plan',
-                priceString: '¥500',
-                plan: SupportPlan.large,
-              ),
-            ]);
-          }),
-        ],
+      userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 50);
+      container = createTestContainer(
+        userDatabaseService: userDatabaseService,
       );
 
       // vivaPointRepositoryの初期化を待つ
@@ -193,38 +176,9 @@ void main() {
 
     testWidgets('プランカードタップ時に購入処理が開始されること', (tester) async {
       // Arrange - InAppPurchaseServiceをモック化
-      container = ProviderContainer(
-        overrides: [
-          // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
-          currentPackagesProvider.overrideWith((ref) {
-            return Future.value([
-              const ProductPackage(
-                identifier: 'test_small',
-                title: 'Small Plan',
-                description: 'Test small plan',
-                priceString: '¥100',
-                plan: SupportPlan.small,
-              ),
-              const ProductPackage(
-                identifier: 'test_medium',
-                title: 'Medium Plan',
-                description: 'Test medium plan',
-                priceString: '¥300',
-                plan: SupportPlan.medium,
-              ),
-              const ProductPackage(
-                identifier: 'test_large',
-                title: 'Large Plan',
-                description: 'Test large plan',
-                priceString: '¥500',
-                plan: SupportPlan.large,
-              ),
-            ]);
-          }),
-          inAppPurchaseServiceProvider.overrideWith(
-            (ref) => MockInAppPurchaseService(),
-          ),
-        ],
+      container = createTestContainer(
+        userDatabaseService: userDatabaseService,
+        inAppPurchaseService: MockInAppPurchaseService(),
       );
 
       await tester.pumpWidget(

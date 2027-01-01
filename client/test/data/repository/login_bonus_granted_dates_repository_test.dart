@@ -1,20 +1,27 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/repository/login_bonus_granted_dates_repository.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
+
+import '../service/user_database_service_fake.dart';
 
 void main() {
   group('LoginBonusGrantedDatesRepository', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
+    /// 蓄積先を共有したまま、新しいコンテナを作る。
+    ProviderContainer createContainer() {
+      return ProviderContainer(
+        overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+        ],
+      );
+    }
+
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      container = ProviderContainer();
+      userDatabaseService = UserDatabaseServiceFake();
+      container = createContainer();
     });
 
     tearDown(() {
@@ -22,7 +29,7 @@ void main() {
     });
 
     group('初期状態', () {
-      test('永続化データがない場合は空のリストが返されること', () async {
+      test('蓄積データがない場合は空のリストが返されること', () async {
         final dates = await container.read(
           loginBonusGrantedDatesRepositoryProvider.future,
         );
@@ -30,20 +37,15 @@ void main() {
         expect(dates, isEmpty);
       });
 
-      test('永続化データが存在する場合は永続化された値で初期化されること', () async {
+      test('蓄積データが存在する場合は蓄積された値で初期化されること', () async {
         container.dispose();
-        final stored = [
-          DateTime(2026, 6, 19).toIso8601String(),
-          DateTime(2026, 6, 20).toIso8601String(),
-        ];
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.loginBonusGrantedDates.name: stored,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.loginBonusGrantedDates.name: stored,
-            });
-        container = ProviderContainer();
+        userDatabaseService = UserDatabaseServiceFake(
+          loginBonusGrantedDates: [
+            DateTime(2026, 6, 19),
+            DateTime(2026, 6, 20),
+          ],
+        );
+        container = createContainer();
 
         final dates = await container.read(
           loginBonusGrantedDatesRepositoryProvider.future,
@@ -104,12 +106,12 @@ void main() {
         expect(dates, equals([DateTime(2026, 6, 20)]));
       });
 
-      test('付与日が永続化されること', () async {
+      test('付与日が蓄積されること', () async {
         await container
             .read(loginBonusGrantedDatesRepositoryProvider.notifier)
             .add(DateTime(2026, 6, 20));
 
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
         final dates = await newContainer.read(
           loginBonusGrantedDatesRepositoryProvider.future,
@@ -134,7 +136,7 @@ void main() {
         expect(dates, isEmpty);
       });
 
-      test('リセットが永続化されること', () async {
+      test('リセットが蓄積されること', () async {
         final notifier = container.read(
           loginBonusGrantedDatesRepositoryProvider.notifier,
         );
@@ -142,7 +144,7 @@ void main() {
         await notifier.add(DateTime(2026, 6, 20));
         await notifier.resetForDebug();
 
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
         final dates = await newContainer.read(
           loginBonusGrantedDatesRepositoryProvider.future,

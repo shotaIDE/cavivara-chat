@@ -3,19 +3,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:house_worker/data/model/support_history.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/data/repository/support_history_repository.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
+
+import '../service/user_database_service_fake.dart';
 
 void main() {
   group('SupportHistoryRepository', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
+    /// 蓄積先を共有したまま、新しいコンテナを作る。
+    ProviderContainer createContainer() {
+      return ProviderContainer(
+        overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+        ],
+      );
+    }
+
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      container = ProviderContainer();
+      userDatabaseService = UserDatabaseServiceFake();
+      container = createContainer();
     });
 
     tearDown(() {
@@ -117,7 +125,7 @@ void main() {
         expect(histories.last.timestamp, DateTime(2024, 1, 1, 12));
       });
 
-      test('履歴が永続化されること', () async {
+      test('履歴が蓄積されること', () async {
         final notifier = container.read(
           supportHistoryRepositoryProvider.notifier,
         );
@@ -132,7 +140,7 @@ void main() {
         await notifier.addHistory(history);
 
         // 新しいコンテナで読み込み
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
 
         final histories = await newContainer.read(
@@ -167,7 +175,7 @@ void main() {
         expect(histories, isEmpty);
       });
 
-      test('クリアが永続化されること', () async {
+      test('クリアが蓄積されること', () async {
         final notifier = container.read(
           supportHistoryRepositoryProvider.notifier,
         );
@@ -183,7 +191,7 @@ void main() {
         await notifier.clear();
 
         // 新しいコンテナで読み込み
-        final newContainer = ProviderContainer();
+        final newContainer = createContainer();
         addTearDown(newContainer.dispose);
 
         final histories = await newContainer.read(

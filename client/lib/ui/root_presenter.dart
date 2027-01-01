@@ -1,4 +1,5 @@
 import 'package:house_worker/data/model/app_session.dart';
+import 'package:house_worker/data/repository/user_data_repository.dart';
 import 'package:house_worker/data/service/app_info_service.dart';
 import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
@@ -32,6 +33,10 @@ Future<AppInitialRoute> appInitialRoute(Ref ref) async {
   if (!isSignedIn) {
     return const AppInitialRoute.login();
   }
+
+  // ユーザーの情報は Firestore に蓄積する。まだ文書がない場合に備えて、ホーム画面に
+  // 進む前に用意しておく。用意できなくても起動は止めない。
+  await setUpUserDataIfSignedIn(ref);
 
   return const AppInitialRoute.home();
 }

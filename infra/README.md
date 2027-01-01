@@ -72,6 +72,20 @@ terraform apply
 
 各環境（dev/prod）は、これらのモジュールを使用して独自の設定を行います。
 
+### Firestore の保護とバックアップ
+
+Firestore にはユーザーごとの情報を蓄積しており、失うと復元できません。
+そのため `firestore` モジュールでは、次を切り替えられるようにしています。
+
+| 変数 | 既定 | 内容 |
+| --- | --- | --- |
+| `enable_delete_protection` | `false` | データベースの削除保護 |
+| `enable_backup` | `false` | 日次バックアップと、過去の時点の状態の読み出し (PITR) |
+| `backup_retention_days` | `7` | バックアップを保持する日数（1〜7） |
+
+本番環境では `enable_delete_protection` と `enable_backup` をいずれも有効に
+しています。開発環境では、費用を抑えるためいずれも無効のままにしています。
+
 ## バックエンド
 
 バックエンドは Firebase Functions を使用しており、以下のディレクトリにコードが格納されています：

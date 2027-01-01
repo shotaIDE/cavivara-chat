@@ -9,10 +9,19 @@ import 'package:house_worker/data/repository/earned_badges_repository.dart';
 import 'package:house_worker/data/repository/seen_year_end_event_guide_stages_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:house_worker/ui/feature/home/year_end_event_presenter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import '../../../data/service/user_database_service_fake.dart';
+
+/// ユーザーの情報の蓄積先。
+///
+/// Firestore は Firebase の初期化を必要とするため、単体テストでは記憶上の偽物に
+/// 差し替える。テストごとに作り直す。
+late UserDatabaseServiceFake userDatabaseService;
 
 /// Remote Config は Firebase の初期化を必要とするため、単体テストでは値を上書きする。
 ///
@@ -21,12 +30,14 @@ ProviderContainer createContainer({YearEndEventStage? stage}) {
   return ProviderContainer(
     overrides: [
       yearEndEventStage2026To2027Provider.overrideWith((_) => stage),
+      userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
     ],
   );
 }
 
 void main() {
   setUp(() {
+    userDatabaseService = UserDatabaseServiceFake();
     SharedPreferences.setMockInitialValues({});
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();

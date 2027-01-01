@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/model/product_package.dart';
 import 'package:house_worker/data/model/purchase_exception.dart';
 import 'package:house_worker/data/model/support_plan.dart';
@@ -9,15 +8,26 @@ import 'package:house_worker/data/repository/support_history_repository.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
 import 'package:house_worker/data/service/error_report_service.dart';
 import 'package:house_worker/data/service/in_app_purchase_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:house_worker/ui/feature/settings/support_cavivara_presenter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import '../../../data/service/user_database_service_fake.dart';
 
 // ヘルパー関数: currentPackagesProviderをモック化したProviderContainerを作成
-ProviderContainer createTestContainer() {
+//
+// ユーザーの情報の蓄積先は Firebase の初期化を必要とするため、記憶上の偽物に
+// 差し替える。
+ProviderContainer createTestContainer({
+  required UserDatabaseServiceFake userDatabaseService,
+  InAppPurchaseService? inAppPurchaseService,
+}) {
   return ProviderContainer(
     overrides: [
+      userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+      if (inAppPurchaseService != null)
+        inAppPurchaseServiceProvider.overrideWith(
+          (ref) => inAppPurchaseService,
+        ),
       // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
       currentPackagesProvider.overrideWith((ref) {
         return Future.value([
@@ -50,13 +60,14 @@ ProviderContainer createTestContainer() {
 
 void main() {
   group('SupportCavivaraPresenter', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      container = createTestContainer();
+      userDatabaseService = UserDatabaseServiceFake();
+      container = createTestContainer(
+        userDatabaseService: userDatabaseService,
+      );
     });
 
     tearDown(() {
@@ -67,14 +78,10 @@ void main() {
       test('VivaPointRepositoryから累計VPを含むステートを取得できること', () async {
         // Arrange
         container.dispose();
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.totalVivaPoint.name: 50,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.totalVivaPoint.name: 50,
-            });
-        container = createTestContainer();
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 50);
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+        );
 
         // vivaPointRepositoryの初期化を待つ
         await container.read(vivaPointRepositoryProvider.future);
@@ -109,14 +116,10 @@ void main() {
         // 50VP (intermediate: 30-69), 次はadvanced (70VP必要)
         // 進捗 = (50 - 30) / (70 - 30) = 20 / 40 = 0.5
         container.dispose();
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.totalVivaPoint.name: 50,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.totalVivaPoint.name: 50,
-            });
-        container = createTestContainer();
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 50);
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+        );
 
         // vivaPointRepositoryの初期化を待つ
         await container.read(vivaPointRepositoryProvider.future);
@@ -134,14 +137,10 @@ void main() {
       test('最上位称号の場合は次の称号がnullで進捗率が1.0であること', () async {
         // Arrange
         container.dispose();
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.totalVivaPoint.name: 500,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.totalVivaPoint.name: 500,
-            });
-        container = createTestContainer();
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 500);
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+        );
 
         // vivaPointRepositoryの初期化を待つ
         await container.read(vivaPointRepositoryProvider.future);
@@ -162,14 +161,10 @@ void main() {
         // Arrange
         // 30VP (intermediateの開始位置)
         container.dispose();
-        SharedPreferences.setMockInitialValues({
-          PreferenceKey.totalVivaPoint.name: 30,
-        });
-        SharedPreferencesAsyncPlatform.instance =
-            InMemorySharedPreferencesAsync.withData({
-              PreferenceKey.totalVivaPoint.name: 30,
-            });
-        container = createTestContainer();
+        userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 30);
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+        );
 
         // vivaPointRepositoryの初期化を待つ
         await container.read(vivaPointRepositoryProvider.future);
@@ -196,38 +191,9 @@ void main() {
           plan: plan,
         );
         // InAppPurchaseServiceをモック化（購入成功）
-        container = ProviderContainer(
-          overrides: [
-            // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
-            currentPackagesProvider.overrideWith((ref) {
-              return Future.value([
-                const ProductPackage(
-                  identifier: 'test_small',
-                  title: 'Small Plan',
-                  description: 'Test small plan',
-                  priceString: '¥100',
-                  plan: SupportPlan.small,
-                ),
-                const ProductPackage(
-                  identifier: 'test_medium',
-                  title: 'Medium Plan',
-                  description: 'Test medium plan',
-                  priceString: '¥300',
-                  plan: SupportPlan.medium,
-                ),
-                const ProductPackage(
-                  identifier: 'test_large',
-                  title: 'Large Plan',
-                  description: 'Test large plan',
-                  priceString: '¥500',
-                  plan: SupportPlan.large,
-                ),
-              ]);
-            }),
-            inAppPurchaseServiceProvider.overrideWith(
-              (ref) => MockInAppPurchaseService(),
-            ),
-          ],
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+          inAppPurchaseService: MockInAppPurchaseService(),
         );
 
         // Act
@@ -264,38 +230,9 @@ void main() {
           plan: plan,
         );
         // InAppPurchaseServiceをモック化（購入キャンセル）
-        container = ProviderContainer(
-          overrides: [
-            // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
-            currentPackagesProvider.overrideWith((ref) {
-              return Future.value([
-                const ProductPackage(
-                  identifier: 'test_small',
-                  title: 'Small Plan',
-                  description: 'Test small plan',
-                  priceString: '¥100',
-                  plan: SupportPlan.small,
-                ),
-                const ProductPackage(
-                  identifier: 'test_medium',
-                  title: 'Medium Plan',
-                  description: 'Test medium plan',
-                  priceString: '¥300',
-                  plan: SupportPlan.medium,
-                ),
-                const ProductPackage(
-                  identifier: 'test_large',
-                  title: 'Large Plan',
-                  description: 'Test large plan',
-                  priceString: '¥500',
-                  plan: SupportPlan.large,
-                ),
-              ]);
-            }),
-            inAppPurchaseServiceProvider.overrideWith(
-              (ref) => MockInAppPurchaseServiceCancelled(),
-            ),
-          ],
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+          inAppPurchaseService: MockInAppPurchaseServiceCancelled(),
         );
 
         // Act
@@ -333,38 +270,9 @@ void main() {
           plan: plan,
         );
         // InAppPurchaseServiceをモック化（購入失敗）
-        container = ProviderContainer(
-          overrides: [
-            // InAppPurchaseのパッケージリストをモック化（3つのプランを返す）
-            currentPackagesProvider.overrideWith((ref) {
-              return Future.value([
-                const ProductPackage(
-                  identifier: 'test_small',
-                  title: 'Small Plan',
-                  description: 'Test small plan',
-                  priceString: '¥100',
-                  plan: SupportPlan.small,
-                ),
-                const ProductPackage(
-                  identifier: 'test_medium',
-                  title: 'Medium Plan',
-                  description: 'Test medium plan',
-                  priceString: '¥300',
-                  plan: SupportPlan.medium,
-                ),
-                const ProductPackage(
-                  identifier: 'test_large',
-                  title: 'Large Plan',
-                  description: 'Test large plan',
-                  priceString: '¥500',
-                  plan: SupportPlan.large,
-                ),
-              ]);
-            }),
-            inAppPurchaseServiceProvider.overrideWith(
-              (ref) => MockInAppPurchaseServiceUncategorized(),
-            ),
-          ],
+        container = createTestContainer(
+          userDatabaseService: userDatabaseService,
+          inAppPurchaseService: MockInAppPurchaseServiceUncategorized(),
         );
 
         // Act

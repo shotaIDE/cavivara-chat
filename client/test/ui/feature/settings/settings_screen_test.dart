@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/model/product_package.dart';
 import 'package:house_worker/data/model/user_profile.dart';
 import 'package:house_worker/data/repository/viva_point_repository.dart';
@@ -9,7 +8,9 @@ import 'package:house_worker/data/service/auth_service.dart';
 import 'package:house_worker/data/service/firebase_installations_service.dart';
 import 'package:house_worker/data/service/in_app_purchase_service.dart';
 import 'package:house_worker/data/service/remote_config_service.dart';
+import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:house_worker/ui/feature/settings/settings_screen.dart';
+
 import 'package:house_worker/ui/feature/settings/support_cavivara_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -17,8 +18,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../../data/service/user_database_service_fake.dart';
+
 void main() {
   group('SettingsScreen - 称号表示機能', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
     // Clipboard は実プラットフォームチャネルを経由するため、testWidgets の
@@ -27,6 +31,7 @@ void main() {
     Object? clipboardContents;
 
     setUp(() {
+      userDatabaseService = UserDatabaseServiceFake();
       final binding = TestWidgetsFlutterBinding.ensureInitialized();
       clipboardContents = null;
       binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -59,6 +64,7 @@ void main() {
           InMemorySharedPreferencesAsync.empty();
       container = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           // AuthServiceとUserProfileをモック化
           currentUserProfileProvider.overrideWith((ref) {
             return Stream.value(
@@ -110,15 +116,10 @@ void main() {
     testWidgets('称号表示タイルに累計VPと現在の称号が表示されること', (tester) async {
       // Arrange - 50VPを設定
       container.dispose();
-      SharedPreferences.setMockInitialValues({
-        PreferenceKey.totalVivaPoint.name: 50,
-      });
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.withData({
-            PreferenceKey.totalVivaPoint.name: 50,
-          });
+      userDatabaseService = UserDatabaseServiceFake(totalVivaPoint: 50);
       container = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           currentUserProfileProvider.overrideWith((ref) {
             return Stream.value(
               const UserProfileWithGoogleAccount(
@@ -249,6 +250,7 @@ void main() {
         container.dispose();
         container = ProviderContainer(
           overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
             currentUserProfileProvider.overrideWith((ref) {
               return Stream.value(
                 const UserProfileWithGoogleAccount(
@@ -297,6 +299,7 @@ void main() {
         container.dispose();
         container = ProviderContainer(
           overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
             currentUserProfileProvider.overrideWith((ref) {
               return Stream.value(
                 const UserProfileWithGoogleAccount(
@@ -335,9 +338,11 @@ void main() {
   });
 
   group('SettingsScreen - ゲストユーザーの説明機能', () {
+    late UserDatabaseServiceFake userDatabaseService;
     late ProviderContainer container;
 
     setUp(() {
+      userDatabaseService = UserDatabaseServiceFake();
       PackageInfo.setMockInitialValues(
         appName: 'カヴィヴァラチャット',
         packageName: 'com.example.app',
@@ -350,6 +355,7 @@ void main() {
           InMemorySharedPreferencesAsync.empty();
       container = ProviderContainer(
         overrides: [
+          userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
           currentUserProfileProvider.overrideWith((ref) {
             return Stream.value(const UserProfileAnonymous(id: 'test-id'));
           }),
