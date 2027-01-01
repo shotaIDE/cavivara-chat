@@ -134,19 +134,26 @@ class UserDataRepository {
   /// 内容が混ざらないようにするために使う。一度決めたら変えない。やり直しの際に
   /// 同じ文書へ書き込むためである。
   ///
-  /// 記録できなかった場合は null を返す。その場限りの識別子で引き継ぐと、次回
-  /// やり直した際に別の識別子になり、同じVPが二重に積まれて合計が増えてしまう。
-  /// 引き継ぎそのものを見送り、次回の起動で改めて試みるほうが安全である。
+  /// 読み出せなかった場合と記録できなかった場合は null を返す。確かな識別子が
+  /// ないまま引き継ぐと、次回やり直した際に別の識別子になり、同じVPが二重に
+  /// 積まれて合計が増えてしまう。引き継ぎそのものを見送り、次回の起動で改めて
+  /// 試みるほうが安全である。
   Future<String?> _readImportId() async {
+    final String? storedImportId;
     try {
-      final storedImportId = await _preferenceService.getString(
+      storedImportId = await _preferenceService.getString(
         PreferenceKey.localUserDataImportId,
       );
-      if (storedImportId != null && storedImportId.isNotEmpty) {
-        return storedImportId;
-      }
     } on Object catch (e) {
       _logger.warning('引き継ぎ元の識別子を読み出せませんでした', e);
+
+      // 読み出せないだけで、すでに記録されている可能性がある。作り直すと、
+      // 前回の引き継ぎとは別の識別子になり、二重に積まれてしまう。
+      return null;
+    }
+
+    if (storedImportId != null && storedImportId.isNotEmpty) {
+      return storedImportId;
     }
 
     final importId = _generateImportId();

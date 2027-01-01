@@ -25,20 +25,35 @@ Future<void> _settle() async {
   }
 }
 
-/// 指定したキーの書き込みだけが失敗する [PreferenceService]。
-class _SetStringFailingPreferenceService implements PreferenceService {
-  _SetStringFailingPreferenceService(this._failingKey);
+/// 指定したキーの読み書きが失敗する [PreferenceService]。
+class _FailingPreferenceService implements PreferenceService {
+  _FailingPreferenceService(
+    this._failingKey, {
+    this.failsGet = false,
+    this.failsSet = false,
+  });
 
   final PreferenceKey _failingKey;
+  final bool failsGet;
+  final bool failsSet;
   final PreferenceService _delegate = PreferenceService();
 
   @override
   Future<void> setString(PreferenceKey key, {required String value}) async {
-    if (key == _failingKey) {
+    if (key == _failingKey && failsSet) {
       throw Exception('書き込みに失敗しました');
     }
 
     await _delegate.setString(key, value: value);
+  }
+
+  @override
+  Future<String?> getString(PreferenceKey key) {
+    if (key == _failingKey && failsGet) {
+      throw Exception('読み出しに失敗しました');
+    }
+
+    return _delegate.getString(key);
   }
 
   @override
@@ -47,9 +62,6 @@ class _SetStringFailingPreferenceService implements PreferenceService {
   @override
   Future<void> setBool(PreferenceKey key, {required bool value}) =>
       _delegate.setBool(key, value: value);
-
-  @override
-  Future<String?> getString(PreferenceKey key) => _delegate.getString(key);
 
   @override
   Future<int?> getInt(PreferenceKey key) => _delegate.getInt(key);
@@ -311,8 +323,9 @@ void main() {
           overrides: [
             userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
             preferenceServiceProvider.overrideWithValue(
-              _SetStringFailingPreferenceService(
+              _FailingPreferenceService(
                 PreferenceKey.localUserDataImportId,
+                failsSet: true,
               ),
             ),
           ],
@@ -331,6 +344,33 @@ void main() {
           ),
           isNot(true),
         );
+      });
+
+      test('記録済みの引き継ぎ元の識別子を読み出せない場合は、引き継がないこと', () async {
+        container.dispose();
+        setUpLocalData({
+          PreferenceKey.totalVivaPoint.name: 42,
+          PreferenceKey.localUserDataImportId.name: 'already-stored-id',
+        });
+        container = ProviderContainer(
+          overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+            preferenceServiceProvider.overrideWithValue(
+              _FailingPreferenceService(
+                PreferenceKey.localUserDataImportId,
+                failsGet: true,
+              ),
+            ),
+          ],
+        );
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+        await _settle();
+
+        // 読み出せないだけで、すでに記録されている可能性がある。作り直すと、
+        // 前回の引き継ぎとは別の識別子になり、二重に積まれてしまう。
+        expect(userDatabaseService.migratedLocalData, isNull);
+        expect(await userDatabaseService.getTotalVivaPoint(), 0);
       });
 
       test('二度呼ばれても、VPが二重に引き継がれないこと', () async {
