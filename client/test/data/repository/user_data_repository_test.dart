@@ -8,6 +8,7 @@ import 'package:house_worker/data/model/preference_key.dart';
 import 'package:house_worker/data/model/support_history.dart';
 import 'package:house_worker/data/model/support_plan.dart';
 import 'package:house_worker/data/repository/user_data_repository.dart';
+import 'package:house_worker/data/service/preference_service.dart';
 import 'package:house_worker/data/service/user_database_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -22,6 +23,53 @@ Future<void> _settle() async {
   for (var i = 0; i < 10; i++) {
     await Future<void>.delayed(Duration.zero);
   }
+}
+
+/// 指定したキーの書き込みだけが失敗する [PreferenceService]。
+class _SetStringFailingPreferenceService implements PreferenceService {
+  _SetStringFailingPreferenceService(this._failingKey);
+
+  final PreferenceKey _failingKey;
+  final PreferenceService _delegate = PreferenceService();
+
+  @override
+  Future<void> setString(PreferenceKey key, {required String value}) async {
+    if (key == _failingKey) {
+      throw Exception('書き込みに失敗しました');
+    }
+
+    await _delegate.setString(key, value: value);
+  }
+
+  @override
+  Future<bool?> getBool(PreferenceKey key) => _delegate.getBool(key);
+
+  @override
+  Future<void> setBool(PreferenceKey key, {required bool value}) =>
+      _delegate.setBool(key, value: value);
+
+  @override
+  Future<String?> getString(PreferenceKey key) => _delegate.getString(key);
+
+  @override
+  Future<int?> getInt(PreferenceKey key) => _delegate.getInt(key);
+
+  @override
+  Future<void> setInt(PreferenceKey key, {required int value}) =>
+      _delegate.setInt(key, value: value);
+
+  @override
+  Future<List<String>?> getStringList(PreferenceKey key) =>
+      _delegate.getStringList(key);
+
+  @override
+  Future<void> setStringList(
+    PreferenceKey key, {
+    required List<String> value,
+  }) => _delegate.setStringList(key, value: value);
+
+  @override
+  Future<void> remove(PreferenceKey key) => _delegate.remove(key);
 }
 
 void main() {
@@ -254,6 +302,35 @@ void main() {
         await container.read(userDataRepositoryProvider).setUpCurrentUser();
 
         expect(await userDatabaseService.getTotalVivaPoint(), 42);
+      });
+
+      test('引き継ぎ元の識別子を記録できない場合は、引き継がないこと', () async {
+        container.dispose();
+        setUpLocalData({PreferenceKey.totalVivaPoint.name: 42});
+        container = ProviderContainer(
+          overrides: [
+            userDatabaseServiceProvider.overrideWithValue(userDatabaseService),
+            preferenceServiceProvider.overrideWithValue(
+              _SetStringFailingPreferenceService(
+                PreferenceKey.localUserDataImportId,
+              ),
+            ),
+          ],
+        );
+
+        await container.read(userDataRepositoryProvider).setUpCurrentUser();
+        await _settle();
+
+        // その場限りの識別子で進めると、次回やり直した際に別の識別子で同じVPが
+        // 積まれ、合計が増えてしまう。見送って次回の起動で改めて試みる。
+        expect(userDatabaseService.migratedLocalData, isNull);
+        expect(await userDatabaseService.getTotalVivaPoint(), 0);
+        expect(
+          await SharedPreferencesAsync().getBool(
+            PreferenceKey.localUserDataMigrated.name,
+          ),
+          isNot(true),
+        );
       });
 
       test('二度呼ばれても、VPが二重に引き継がれないこと', () async {

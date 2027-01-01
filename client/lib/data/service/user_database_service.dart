@@ -92,10 +92,13 @@ class UserDatabaseService {
 
   /// サインイン中のユーザーの文書を用意する。
   ///
-  /// [hasMigratedLocalData] が false の場合は、端末内に残っている [localData] を
+  /// [migratesLocalData] が true の場合は、端末内に残っている [localData] を
   /// 書き移す。引き継ぎ済みか否かは端末ごとに記録する。Firestore 側の印で
   /// 判断すると、旧データを持たない端末が先に使われた場合に印だけが付き、後から
   /// 旧データを持つ端末を使っても引き継がれなくなる。
+  ///
+  /// 引き継ぎ済みの場合に限らず、引き継ぎを安全に行えないと呼び出し元が判断した
+  /// 場合にも false となる。その場合はプロフィールの書き込みだけを行う。
   ///
   /// 引き継ぎの書き込みは、繰り返し適用しても結果が変わらない形で行う。
   /// 端末内から引き継いだVPは [_migratedVivaPointsFieldName] に、引き継ぎ元ごとに
@@ -108,7 +111,7 @@ class UserDatabaseService {
   /// 待たずに返したい場合は、返された Future を待たなければよい。
   Future<bool> setUpCurrentUser({
     required LocalUserData localData,
-    required bool hasMigratedLocalData,
+    required bool migratesLocalData,
     required String importId,
   }) {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
@@ -119,7 +122,7 @@ class UserDatabaseService {
     final profile = UserProfile.fromFirebaseAuthUser(user);
     final document = _getUserDocument(user.uid);
 
-    if (hasMigratedLocalData) {
+    if (!migratesLocalData) {
       _queueWrite(
         document.set(_buildProfileData(profile), SetOptions(merge: true)),
         description: 'プロフィールの書き込み',

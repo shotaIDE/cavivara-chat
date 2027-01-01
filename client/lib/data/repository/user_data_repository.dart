@@ -87,19 +87,28 @@ class UserDataRepository {
   Future<void> setUpCurrentUser() async {
     final hasMigrated = await _hasMigratedLocalData();
 
-    // 引き継ぎ済みであれば、もう読み出す必要はない。
-    final localData = hasMigrated
-        ? const LocalUserData()
-        : await _readLocalUserData();
-    final importId = hasMigrated ? '' : await _readImportId();
+    // 引き継ぎ元の識別子を記録できない場合は、引き継ぎを見送る。その場限りの
+    // 識別子で進めると、次回やり直した際に別の識別子で同じVPが積まれ、合計が
+    // 増えてしまう。次回の起動で改めて試みる。
+    final importId = hasMigrated ? null : await _readImportId();
+    final migrates = !hasMigrated && importId != null;
+
+    if (!hasMigrated && !migrates) {
+      _logger.warning('引き継ぎ元の識別子を用意できなかったため、引き継ぎを見送りました');
+    }
+
+    // 引き継がない場合は、もう読み出す必要はない。
+    final localData = migrates
+        ? await _readLocalUserData()
+        : const LocalUserData();
 
     final accepted = _userDatabaseService.setUpCurrentUser(
       localData: localData,
-      hasMigratedLocalData: hasMigrated,
-      importId: importId,
+      migratesLocalData: migrates,
+      importId: importId ?? '',
     );
 
-    if (hasMigrated) {
+    if (!migrates) {
       return;
     }
 
@@ -125,10 +134,10 @@ class UserDataRepository {
   /// 内容が混ざらないようにするために使う。一度決めたら変えない。やり直しの際に
   /// 同じ文書へ書き込むためである。
   ///
-  /// 記録できなかった場合は、その場限りの識別子で引き継ぐ。次回やり直すと別の
-  /// 識別子になるが、引き継ぎ済みとして記録されていなければ、取りこぼすよりは
-  /// 重なって残るほうがよい。
-  Future<String> _readImportId() async {
+  /// 記録できなかった場合は null を返す。その場限りの識別子で引き継ぐと、次回
+  /// やり直した際に別の識別子になり、同じVPが二重に積まれて合計が増えてしまう。
+  /// 引き継ぎそのものを見送り、次回の起動で改めて試みるほうが安全である。
+  Future<String?> _readImportId() async {
     try {
       final storedImportId = await _preferenceService.getString(
         PreferenceKey.localUserDataImportId,
@@ -149,6 +158,8 @@ class UserDataRepository {
       );
     } on Object catch (e) {
       _logger.warning('引き継ぎ元の識別子を記録できませんでした', e);
+
+      return null;
     }
 
     return importId;

@@ -60,12 +60,12 @@ class UserDatabaseServiceFake implements UserDatabaseService {
   @override
   Future<bool> setUpCurrentUser({
     required LocalUserData localData,
-    required bool hasMigratedLocalData,
+    required bool migratesLocalData,
     required String importId,
   }) async {
     setUpCount++;
 
-    if (hasMigratedLocalData) {
+    if (!migratesLocalData) {
       return true;
     }
 
@@ -73,7 +73,7 @@ class UserDatabaseServiceFake implements UserDatabaseService {
       return false;
     }
 
-    this.hasMigratedLocalData = true;
+    hasMigratedLocalData = true;
     migratedLocalData = localData;
     migratedImportId = importId;
 
